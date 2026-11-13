@@ -1,0 +1,330 @@
+{
+  "timestamp": "2026-11-13T00:52:30+0000",
+  "label": "NVIDIA-Nemotron-3.5-30B-A3B-VQ3-64",
+  "model": "NVIDIA-Nemotron-3.5-30B-A3B-VQ3-64.gguf",
+  "model_sha256": "d273709749aa88fd5a5af59ed3a2d55354283e1ae8ae7483f85737dd01d42b76",
+  "kld": {
+    "num_probes": 32,
+    "mean_kld_nats": 0.149542,
+    "equiv_ppl_delta_pct": 16.13,
+    "top1_agreement_pct": 78.12,
+    "top5_agreement_pct": 96.88,
+    "classic12_num_probes": 12,
+    "classic12_mean_kld_nats": 0.142058,
+    "prefix_matched_positions": 149,
+    "prefix_matched_mean_kld_nats": 0.094388,
+    "prefix_matched_equiv_ppl_delta_pct": 9.899,
+    "prefix_matched_top1_agreement_pct": 85.23,
+    "prefix_matched_top5_agreement_pct": 97.99,
+    "reference_model": {
+      "label": "NVIDIA-Nemotron-3.5-30B-A3B-BF16",
+      "server_model_id": "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16.gguf",
+      "model_file": "",
+      "model_sha256": "bf16_master_63181504576B",
+      "num_probes": 32,
+      "steps_per_probe": 8,
+      "top_k": 64,
+      "timestamp": "2026-11-13T00:49:53+0000"
+    },
+    "candidate_model": {
+      "label": "NVIDIA-Nemotron-3.5-30B-A3B-VQ3-64",
+      "server_model_id": "NVIDIA-Nemotron-3.5-30B-A3B-VQ3-64.gguf",
+      "model_file": "NVIDIA-Nemotron-3.5-30B-A3B-VQ3-64.gguf",
+      "model_sha256": "d273709749aa88fd5a5af59ed3a2d55354283e1ae8ae7483f85737dd01d42b76",
+      "num_probes": 32,
+      "steps_per_probe": 8,
+      "top_k": 64,
+      "timestamp": "2026-11-13T00:52:30+0000"
+    },
+    "probes": [
+      {
+        "probe": "C_SIMD_Dot",
+        "kld_nats": 0.023937,
+        "matched_prefix_steps": 8,
+        "ref_top1": "\n",
+        "cand_top1": "\n",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Py_Async_Pool",
+        "kld_nats": 0.007295,
+        "matched_prefix_steps": 3,
+        "ref_top1": " fn",
+        "cand_top1": " fn",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Py_LRU_Lock",
+        "kld_nats": 0.152844,
+        "matched_prefix_steps": 1,
+        "ref_top1": "1",
+        "cand_top1": "keys",
+        "top1_match": false,
+        "top5_match": true
+      },
+      {
+        "probe": "SQL_Window_Rank",
+        "kld_nats": 0.039625,
+        "matched_prefix_steps": 8,
+        "ref_top1": "3",
+        "cand_top1": "3",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Math_Euler_Totient",
+        "kld_nats": 0.008667,
+        "matched_prefix_steps": 8,
+        "ref_top1": "3",
+        "cand_top1": "3",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Systems_KV_Bandwidth",
+        "kld_nats": 0.000131,
+        "matched_prefix_steps": 3,
+        "ref_top1": "6",
+        "cand_top1": "6",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "JSON_Tool_Schema",
+        "kld_nats": 0.026091,
+        "matched_prefix_steps": 8,
+        "ref_top1": "1",
+        "cand_top1": "1",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Rust_Lifetime_Slice",
+        "kld_nats": 0.27941,
+        "matched_prefix_steps": 1,
+        "ref_top1": "1",
+        "cand_top1": "4",
+        "top1_match": false,
+        "top5_match": true
+      },
+      {
+        "probe": "Linux_Proc_Meminfo",
+        "kld_nats": 0.17162,
+        "matched_prefix_steps": 8,
+        "ref_top1": "\n",
+        "cand_top1": "\n",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Quant_Lloyd_Max",
+        "kld_nats": 0.508012,
+        "matched_prefix_steps": 1,
+        "ref_top1": "7",
+        "cand_top1": "1",
+        "top1_match": false,
+        "top5_match": false
+      },
+      {
+        "probe": "Algo_Dijkstra_Heap",
+        "kld_nats": 0.4212,
+        "matched_prefix_steps": 1,
+        "ref_top1": "v",
+        "cand_top1": " v",
+        "top1_match": false,
+        "top5_match": true
+      },
+      {
+        "probe": "HTTP_Chunked_Parser",
+        "kld_nats": 0.065869,
+        "matched_prefix_steps": 5,
+        "ref_top1": "\n",
+        "cand_top1": "\n",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "CPP_RingBuffer_Acquire",
+        "kld_nats": 0.27972,
+        "matched_prefix_steps": 1,
+        "ref_top1": "ac",
+        "cand_top1": " relaxed",
+        "top1_match": false,
+        "top5_match": true
+      },
+      {
+        "probe": "Go_Context_Cancel",
+        "kld_nats": 0.535598,
+        "matched_prefix_steps": 4,
+        "ref_top1": " cancel",
+        "cand_top1": " cancel",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "SQL_Recursive_CTE",
+        "kld_nats": 0.130821,
+        "matched_prefix_steps": 8,
+        "ref_top1": " t",
+        "cand_top1": " t",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Math_Geometric_Series",
+        "kld_nats": 7.9e-05,
+        "matched_prefix_steps": 8,
+        "ref_top1": "1",
+        "cand_top1": "1",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Math_Eigen_Trace",
+        "kld_nats": 0.035045,
+        "matched_prefix_steps": 8,
+        "ref_top1": "2",
+        "cand_top1": "2",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Py_Bisect_JobDP",
+        "kld_nats": 0.072381,
+        "matched_prefix_steps": 8,
+        "ref_top1": " w",
+        "cand_top1": " w",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "C_Mmap_Hugepage",
+        "kld_nats": 0.200209,
+        "matched_prefix_steps": 2,
+        "ref_top1": "1",
+        "cand_top1": "1",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Rust_Iter_Fold",
+        "kld_nats": 0.072037,
+        "matched_prefix_steps": 8,
+        "ref_top1": " acc",
+        "cand_top1": " acc",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "JSON_Bash_ToolCall",
+        "kld_nats": 0.012951,
+        "matched_prefix_steps": 3,
+        "ref_top1": "3",
+        "cand_top1": "3",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "POSIX_Open_NoFollow",
+        "kld_nats": 0.182649,
+        "matched_prefix_steps": 8,
+        "ref_top1": " `",
+        "cand_top1": " `",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Numerical_LogSumExp",
+        "kld_nats": 0.311419,
+        "matched_prefix_steps": 1,
+        "ref_top1": "1",
+        "cand_top1": " m",
+        "top1_match": false,
+        "top5_match": true
+      },
+      {
+        "probe": "Compiler_SSA_Phi",
+        "kld_nats": 0.0,
+        "matched_prefix_steps": 4,
+        "ref_top1": "\ufffd",
+        "cand_top1": "\ufffd",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "TCP_Congestion_BBR",
+        "kld_nats": 0.071088,
+        "matched_prefix_steps": 2,
+        "ref_top1": "\n",
+        "cand_top1": "\n",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Arch_AVX512_VBMI",
+        "kld_nats": 0.044168,
+        "matched_prefix_steps": 2,
+        "ref_top1": "1",
+        "cand_top1": "1",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Py_Tarjan_Topo",
+        "kld_nats": 3.2e-05,
+        "matched_prefix_steps": 8,
+        "ref_top1": "2",
+        "cand_top1": "2",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "DB_MVCC_Snapshot",
+        "kld_nats": 0.282356,
+        "matched_prefix_steps": 1,
+        "ref_top1": "\n",
+        "cand_top1": " start",
+        "top1_match": false,
+        "top5_match": true
+      },
+      {
+        "probe": "Crypto_HMAC_ConstTime",
+        "kld_nats": 0.529717,
+        "matched_prefix_steps": 8,
+        "ref_top1": "hex",
+        "cand_top1": "hex",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "LLM_Mamba_State",
+        "kld_nats": 0.126509,
+        "matched_prefix_steps": 6,
+        "ref_top1": " size",
+        "cand_top1": " size",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Bash_Trap_Cleanup",
+        "kld_nats": 0.016526,
+        "matched_prefix_steps": 2,
+        "ref_top1": "0",
+        "cand_top1": "0",
+        "top1_match": true,
+        "top5_match": true
+      },
+      {
+        "probe": "Italian_Quant_Prose",
+        "kld_nats": 0.177337,
+        "matched_prefix_steps": 2,
+        "ref_top1": "\n",
+        "cand_top1": "\n",
+        "top1_match": true,
+        "top5_match": true
+      }
+    ]
+  }
+}
