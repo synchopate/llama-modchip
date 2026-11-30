@@ -70,8 +70,11 @@ class InklingLaunchProfileTest(unittest.TestCase):
     def test_context_is_capped_like_the_installer_by_ram_tier(self):
         expected = {
             16.0: 16384,
+            18.5: 16384,
             24.0: 32768,
             32.0: 32768,
+            47.9: 32768,
+            48.0: 65536,
             64.0: 65536,
         }
         for ram_gib, ctx in expected.items():

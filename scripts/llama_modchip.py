@@ -1149,10 +1149,11 @@ def build_launch_command(
     elif prof.model.arch.startswith("inkling2"):
         reasoning_budget = -1
         ubatch = 512
-        if prof.hw.ram_total_gib <= 18.0:
+        ram_gib = int(prof.hw.ram_total_gib)
+        if ram_gib <= 18:
             ctx_target = min(ctx_target, 16384)
             slot_save_dir = os.path.join(ws_dir, "cache")
-        elif prof.hw.ram_total_gib >= 48.0:
+        elif ram_gib >= 48:
             ctx_target = min(ctx_target, 65536)
         else:
             ctx_target = min(ctx_target, 32768)
