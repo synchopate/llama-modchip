@@ -1133,6 +1133,7 @@ def build_launch_command(
     t_bat = prof.hw.batch_threads
     ctx_target = min(prof.model.context_length, 262144) if prof.model.context_length > 0 else 262144
     ubatch = 2048
+    reasoning_budget = 0
     slot_save_dir = "/dev/shm" if _has_large_shm() else os.path.join(ws_dir, "cache")
 
     if prof.model.arch == "qwen4exp":
@@ -1145,13 +1146,23 @@ def build_launch_command(
             ctx_target = min(ctx_target, 32768)
             ubatch = 512
             slot_save_dir = os.path.join(ws_dir, "cache")
+    elif prof.model.arch.startswith("inkling2"):
+        reasoning_budget = -1
+        ubatch = 512
+        if prof.hw.ram_total_gib <= 18.0:
+            ctx_target = min(ctx_target, 16384)
+            slot_save_dir = os.path.join(ws_dir, "cache")
+        elif prof.hw.ram_total_gib >= 48.0:
+            ctx_target = min(ctx_target, 65536)
+        else:
+            ctx_target = min(ctx_target, 32768)
     elif prof.hw.ram_total_gib <= 18.0:
         ctx_target = min(ctx_target, 32768)
         ubatch = 512
         slot_save_dir = os.path.join(ws_dir, "cache")
 
     load_mode = "mmap" if (platform.system() == "Darwin" or prof.model.arch == "qwen4exp") else "none"
-    fa_mode = "on" if prof.model.arch == "qwen4exp" else "auto"
+    fa_mode = "on" if (prof.model.arch == "qwen4exp" or prof.model.arch.startswith("inkling2")) else "auto"
     cmd_parts = [" ".join(env_parts)]
     if shutil.which("taskset") and prof.hw.taskset_mask:
         cmd_parts.append(f"taskset -c {prof.hw.taskset_mask}")
@@ -1184,13 +1195,16 @@ def build_launch_command(
             cmd_parts.append(f"--mmproj {shlex.quote(mmproj_cand)}")
         if prof.model.is_qwen38_32gb:
             cmd_parts.append("--temp 0.6 --top-p 0.95 --top-k 20 --presence-penalty 0.2 --repeat-penalty 1.05")
+    elif prof.model.arch.startswith("inkling2"):
+        cmd_parts.append("--jinja --no-reasoning-preserve --ctx-checkpoints 64 --checkpoint-min-step 128")
+        cmd_parts.append("--temp 0.6 --top-p 0.95 --top-k 50 --repeat-penalty 1.03 --repeat-last-n 64 --dry-multiplier 0.4 --dry-base 1.75 --dry-allowed-length 10")
     elif prof.model.is_hybrid_ssm or prof.model.arch == "deepseek4":
         cmd_parts.append("--ctx-checkpoints 64 --checkpoint-min-step 128")
     if prof.rc_enabled:
         cmd_parts.append("--spec-type routecrack2")
     elif prof.model.arch == "qwen4exp":
         cmd_parts.append("--spec-type none")
-    cmd_parts.append("--reasoning-format deepseek --reasoning-budget 0")
+    cmd_parts.append(f"--reasoning-format deepseek --reasoning-budget {reasoning_budget}")
     return " \\\n  ".join(cmd_parts)
 
 
