@@ -408,6 +408,7 @@ class HardwareInfo:
     physical_core_cpus: List[int]
     ram_total_gib: float
     thp_mode: str
+    ram_total_gib_raw: float = 0.0
 
     @property
     def decode_threads(self) -> int:
@@ -497,12 +498,14 @@ def probe_hardware() -> HardwareInfo:
         )
 
     ram_total_gib = 64.0
+    ram_total_gib_raw = 64.0
     try:
         with open("/proc/meminfo", "r") as f:
             for line in f:
                 if line.startswith("MemTotal:"):
                     kb = int(line.split()[1])
-                    ram_total_gib = round(kb / (1024 * 1024), 1)
+                    ram_total_gib_raw = kb / (1024 * 1024)
+                    ram_total_gib = round(ram_total_gib_raw, 1)
                     break
         if ram_total_gib > 65536.0:
             numa_kb = 0
@@ -515,12 +518,14 @@ def probe_hardware() -> HardwareInfo:
                 except OSError:
                     pass
             if 0 < numa_kb < (65536 * 1024 * 1024):
-                ram_total_gib = round(numa_kb / (1024 * 1024), 1)
+                ram_total_gib_raw = numa_kb / (1024 * 1024)
+                ram_total_gib = round(ram_total_gib_raw, 1)
             else:
                 st = os.statvfs("/dev/shm")
                 shm_gib = (st.f_blocks * st.f_frsize) / (1024.0 ** 3)
                 if shm_gib > 0.5:
-                    ram_total_gib = round(shm_gib if shm_gib >= 24.0 else shm_gib * 2.0, 1)
+                    ram_total_gib_raw = shm_gib if shm_gib >= 24.0 else shm_gib * 2.0
+                    ram_total_gib = round(ram_total_gib_raw, 1)
     except OSError:
         pass
 
@@ -544,6 +549,7 @@ def probe_hardware() -> HardwareInfo:
         physical_core_cpus=phys_cpus,
         ram_total_gib=ram_total_gib,
         thp_mode=thp_mode,
+        ram_total_gib_raw=ram_total_gib_raw,
     )
 
 
@@ -1149,7 +1155,7 @@ def build_launch_command(
     elif prof.model.arch.startswith("inkling2"):
         reasoning_budget = -1
         ubatch = 512
-        ram_gib = int(prof.hw.ram_total_gib)
+        ram_gib = int(prof.hw.ram_total_gib_raw or prof.hw.ram_total_gib)
         if ram_gib <= 18:
             ctx_target = min(ctx_target, 16384)
             slot_save_dir = os.path.join(ws_dir, "cache")
