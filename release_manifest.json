@@ -3,7 +3,7 @@
   "release_version": "3.2.2",
   "release_tag": "v3.2.2",
   "patch_file": "patches/llama-modchip-v3.2.patch",
-  "patch_sha256": "fa74822e6d4ac9bd5460eda34d5908753128585ae2236bb29f7a14fef79d002c",
+  "patch_sha256": "c696474047795a0eb30b94724d3b760ce2c7f27f34c9ca7a6d4fd3c7fcce5746",
   "upstream_llama_cpp": {
     "commit": "46eb1742d",
     "build_number": 12604

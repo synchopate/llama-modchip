@@ -196,7 +196,7 @@ a8654d4d5fedf748d6f2b6404a8b7f9e19435a8aa8e2bb97ce9a66bc012c0f3a  DeepSeek-V4-Fl
 5f1df36927b56d761ede5359c1212d8443cee8330269062c0a0a3c96ed616038  Inkling-2-Mini-Monza-RS-v3-Ultimate.gguf (15,398,405,888 B · 100% std ggml)
 
 # Portable llama-modchip v3.2.2 Linux x86_64 Binaries, Tarball & Patch (GLIBC <= 2.30)
-fa74822e6d4ac9bd5460eda34d5908753128585ae2236bb29f7a14fef79d002c  patches/llama-modchip-v3.2.patch
+c696474047795a0eb30b94724d3b760ce2c7f27f34c9ca7a6d4fd3c7fcce5746  patches/llama-modchip-v3.2.patch
 c673cad9e7aa45e2351e92247ebf9791a934b835cf6a1f3e9c7e46f27b25bdc6  llama-server-modchip-linux-x86_64-avx512
 9465fa9c21eabf8b843997e95537b5b545313e8181b25cbfd3a6449549b827d8  llama-server-modchip-linux-x86_64-avx2 (and llama-server-modchip-linux-x86_64)
 cd949bf1785b747952a802007195db6b927f46fbff2f126743787d064250db79  llama-cli-modchip-linux-x86_64-avx512
