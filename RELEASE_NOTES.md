@@ -29,7 +29,7 @@
    - **Zero GGUF checkpoint changes** — `Inkling-2-Mini-Monza-RS-v3-Ultimate.gguf` (`5f1df369...`) and all `v3.0`/`v3.1.1`/`v3.2.1` GGUF SHA-256s remain 100% identical.
 3. **12 Rebuilt Static-`libgomp` Portable `GLIBC_2.30` Linux `x86_64` Binaries, Tarball & Patch (`v3.2.2` `SHA256SUMS`)**:
    - Built on `ubuntu:20.04` (`gcc-10/g++-10`, `GLIBC <= 2.30`, static `libgomp.a` + `libstdc++.a` + `libgcc.a`, `0` `%zmm` in `-avx2`, `0` `vdpbf16ps` in `-avx512`, `0` dynamic `libgomp`/`libstdc++`/`libssl` dependencies; cleanly applies to `ggml-org/llama.cpp @ 46eb1742d` / `b12604`):
-     - `0022a81c798127f8776847e3d62a815d978d9232cd9d4b888930d43080657bbf  llama-modchip-v3.2.patch`
+     - `2d36dab9d5a4325cfdbabb8e068191ff5a94016ee2c7c2d2e9aef8f62b8d446e  llama-modchip-v3.2.patch`
      - `c673cad9e7aa45e2351e92247ebf9791a934b835cf6a1f3e9c7e46f27b25bdc6  llama-server-modchip-linux-x86_64-avx512`
      - `9465fa9c21eabf8b843997e95537b5b545313e8181b25cbfd3a6449549b827d8  llama-server-modchip-linux-x86_64-avx2` *(and `llama-server-modchip-linux-x86_64`)*
      - `cd949bf1785b747952a802007195db6b927f46fbff2f126743787d064250db79  llama-cli-modchip-linux-x86_64-avx512`
