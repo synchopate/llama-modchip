@@ -1,6 +1,39 @@
-# Release Notes — `llama-modchip` (`v3.2.2`)
+# Release Notes — `llama-modchip` (`v3.2.3`)
 
 > **Quick Links:** [Overview (`README.md`)](README.md) · [LUT-VQ3-64 & MaxQ-v4 Quality Gate (`benchmarks/QUALITY_GATE_VQ3_64.md`)](benchmarks/QUALITY_GATE_VQ3_64.md) · [Technical Architecture (`ARCHITECTURE.md`)](ARCHITECTURE.md) · [Windows Port & Hybrid Pack (`windows/README.md`)](windows/README.md) · [Fractal-MoE Quality Gate (`benchmarks/FRACTAL_MOE_QUALITY_GATE.md`)](benchmarks/FRACTAL_MOE_QUALITY_GATE.md) · [`RouteCrack 2.0` Techniques (`speculative/ROUTECRACK_TECHNIQUES.md`)](speculative/ROUTECRACK_TECHNIQUES.md) · [Engineering FAQ (`FAQ.md`)](FAQ.md)
+
+---
+
+## `v3.2.3` — Non-AVX-512 x86 Acceleration (`Inkling-2` AVX2/AVX-VNNI Runtime Fusion, AVX-VNNI `8×4` Panel GEMM, Generic AVX-512/AVX2 SIMD Helpers), Nix Flake & CLI Fixes
+
+**Release Date:** December 2026  
+**Highlights:**
+1. **Runtime-Dispatched `AVX2+FMA+F16C` & `AVX-VNNI` Fusion for `Inkling-2-Mini` (`src/llama-inkling2-fused.h`, `src/models/inkling2.cpp`, PR `#68` — Marco Bonaldo / `@aldonation-gif`)**:
+   - Adds runtime function-multiversioned `AVX2` (`avx2,fma,f16c`) and `AVX-VNNI` (`avx2,avxvnni,f16c,fma`, GCC 11+ / Clang 12+) fallback kernels across all 15 fused `Inkling-2` operators (`fused_situ`, `fused_clip`, `fused_mix`, `fused_convolve`, `fused_dual_rms_concat`, `fused_control_mix`, `fused_mul_sigmoid`, `fused_rel_bias_gather`, `fused_softcap_unpad`, `fused_rms_norm_mul`, `fused_loop_ctrl_{down,apply}`, `fused_q8_multi_mm`, and fused `N=1` MoE router/FFN).
+   - **100% AVX-512 Priority Preserved:** Every dispatcher checks `has_avx512f()` / `has_avx512_vnni()` first, leaving AVX-512 ZMM kernels completely untouched, while `nt_stream_enabled()` stays enabled on AVX-512 and defaults off on smaller-L3 non-AVX-512 CPUs unless `LLAMA_NT_STREAM_MM` is explicitly set.
+   - **Enabled Out-of-the-Box in Portable `v3.2.3` `-avx2` Binaries:** Compiled on `ubuntu:20.04` with `gcc-11/g++-11` + GNU binutils `gas 2.38` (`GLIBC <= 2.30`, static `libstdc++`/`libgcc`/`libgomp`, `0` `%zmm` instructions), so Alder Lake / Raptor Lake / Meteor Lake users get runtime `AVX-VNNI` Inkling-2 acceleration automatically while Haswell / Skylake / Zen 1–3 safely run `AVX2+FMA+F16C`.
+2. **Non-AVX-512 `AVX2 + AVX-VNNI` `8×4` Panel GEMM & `vec_dot` Fast Paths (`arch/x86/quants.c`, `quants.h`, `ggml-cpu.c`, PR `#66` — Marco Bonaldo / `@aldonation-gif`)**:
+   - Adds `8×4` YMM panel GEMM kernels (`IQ4_NL`, `MXFP4`, `Q8_0`) and AVX-VNNI `vec_dot` fast paths (`Q4_0`, `Q4_1`, `MXFP4`, `IQ4_NL`) with cache-tuned chunking for native builds on non-AVX-512 AVX-VNNI CPUs, strictly guarded behind AVX-512 VNNI and `!defined(__AVX512F__)` so Zen 5 / Sapphire Rapids continue using the `16×8` AVX-512 kernels untouched.
+3. **Generic CPU SIMD Helpers (`ops.cpp`, `vec.h`, `arch/x86/quants.c`, PR `#67` — Marco Bonaldo / `@aldonation-gif`)**:
+   - Adds 16-wide AVX-512 + 8-wide AVX2 `ggml_vec_mul_f32` vector paths (also accelerating AVX-512 / Zen 5 builds), FP64-accumulated AVX2 `rms_norm` strictly behind `#if defined(__AVX512F__)`, and removes redundant `_mm256_round_ps(..., _MM_ROUND_NEAREST)` immediately preceding `_mm256_cvtps_epi32` in Q8 quantization (bit-exact under default IEEE round-to-nearest-even).
+4. **Community Tooling & CLI Fixes (`PR #52`, `PR #63`)**:
+   - Added minimal `flake.nix` for reproducible `x86_64` and `aarch64` Linux builds (`PR #52`).
+   - Fixed `scripts/llama_modchip.py --print-cmd` to apply the `Inkling-2` launch profile consistently (`PR #63`).
+   - **Zero GGUF checkpoint changes** — all `v3.1.1`/`v3.2.2` Fleet GGUF SHA-256s remain 100% identical.
+5. **12 Rebuilt Static-`libgomp` Portable `GLIBC_2.30` Linux `x86_64` Binaries, Tarball & Patch (`v3.2.3` `SHA256SUMS`)**:
+   - Built on `ubuntu:20.04` (`gcc-11/g++-11`, `GLIBC <= 2.30`, static `libgomp.a` + `libstdc++.a` + `libgcc.a`, `0` `%zmm` in `-avx2`, `0` `vdpbf16ps` in `-avx512`, `0` dynamic `libgomp`/`libstdc++`/`libssl` dependencies; runtime `AVX-VNNI` Inkling-2 FMV active inside `-avx2`):
+     - `2d36dab9d5a4325cfdbabb8e068191ff5a94016ee2c7c2d2e9aef8f62b8d446e  llama-modchip-v3.2.patch`
+     - `aeeb56c5a1f8ed89eeff8c3a69c52fd14829c6fcb2ea5eb2afac5a6914d93d17  llama-server-modchip-linux-x86_64-avx512`
+     - `bb74fadcd9a0f53d0ed646c35a01783e40ad83a5dcb3f05494a9e366222cf84f  llama-server-modchip-linux-x86_64-avx2` *(and `llama-server-modchip-linux-x86_64`)*
+     - `6372b24d8f37c68d6d22c09c8451ee7cba340f1ad708898a393852cbb6096c0d  llama-cli-modchip-linux-x86_64-avx512`
+     - `2bd12b31c0586cbee925d626f3a589fa75a35101b6166d82509adb6b570fa6c2  llama-cli-modchip-linux-x86_64-avx2` *(and `llama-cli-modchip-linux-x86_64`)*
+     - `a539c98dc605feafe285bb52a74d15adabfc2161aeebe3f4aa41cee8c5da463a  llama-bench-modchip-linux-x86_64-avx512`
+     - `fee354ef5d36db082204045573e80c776eaf82d471b6796dcd794c11c3a46049  llama-bench-modchip-linux-x86_64-avx2`
+     - `23d8b131ef3c2c96c0364438bb2127e3400a44b5b980456f9b1ff62c5081bd52  llama-perplexity-modchip-linux-x86_64-avx512`
+     - `dc73deb92f14f071b39d2e3f4f0d9ceacef2ae480034e8353eb6d52339ba6671  llama-perplexity-modchip-linux-x86_64-avx2`
+     - `712d5be18ff0bdcdfe794c5b5c55ee0b163c4c6b1be2fd43fb2db60f7df41f57  llama-quantize-modchip-linux-x86_64-avx512`
+     - `3b26fee1cfc61437e3dc3ccc4bec8e80eb8a570234f861c99b79fe84d35f79e7  llama-quantize-modchip-linux-x86_64-avx2`
+     - `3312f21e157d88b7e2b4571166ce37a3aedc3d0eb6aad9f34fef365fd638df72  llama-modchip-v3.2.3-linux-x86_64.tar.gz`
 
 ---
 
@@ -29,7 +62,7 @@
    - **Zero GGUF checkpoint changes** — `Inkling-2-Mini-Monza-RS-v3-Ultimate.gguf` (`5f1df369...`) and all `v3.0`/`v3.1.1`/`v3.2.1` GGUF SHA-256s remain 100% identical.
 3. **12 Rebuilt Static-`libgomp` Portable `GLIBC_2.30` Linux `x86_64` Binaries, Tarball & Patch (`v3.2.2` `SHA256SUMS`)**:
    - Built on `ubuntu:20.04` (`gcc-10/g++-10`, `GLIBC <= 2.30`, static `libgomp.a` + `libstdc++.a` + `libgcc.a`, `0` `%zmm` in `-avx2`, `0` `vdpbf16ps` in `-avx512`, `0` dynamic `libgomp`/`libstdc++`/`libssl` dependencies; cleanly applies to `ggml-org/llama.cpp @ 46eb1742d` / `b12604`):
-     - `2d36dab9d5a4325cfdbabb8e068191ff5a94016ee2c7c2d2e9aef8f62b8d446e  llama-modchip-v3.2.patch`
+     - `fa74822e6d4ac9bd5460eda34d5908753128585ae2236bb29f7a14fef79d002c  llama-modchip-v3.2.patch`
      - `c673cad9e7aa45e2351e92247ebf9791a934b835cf6a1f3e9c7e46f27b25bdc6  llama-server-modchip-linux-x86_64-avx512`
      - `9465fa9c21eabf8b843997e95537b5b545313e8181b25cbfd3a6449549b827d8  llama-server-modchip-linux-x86_64-avx2` *(and `llama-server-modchip-linux-x86_64`)*
      - `cd949bf1785b747952a802007195db6b927f46fbff2f126743787d064250db79  llama-cli-modchip-linux-x86_64-avx512`
