@@ -177,6 +177,19 @@ def check_version_and_build_parity(manifest: dict[str, Any], g: GateResult) -> N
             if actual_sha not in txt:
                 g.fail(f"{doc}: missing active patch SHA-256 {actual_sha[:12]}...")
 
+    # flake.nix <-> flake.lock coherence (no nix required): a bumped pin with
+    # a stale lock must fail here instead of breaking the Nix build silently.
+    try:
+        sys.path.insert(0, str(REPO_ROOT / "scripts"))
+        from check_flake_lock import check_flake_lock
+
+        flake_text = (REPO_ROOT / "flake.nix").read_text(encoding="utf-8")
+        lock = json.loads((REPO_ROOT / "flake.lock").read_text(encoding="utf-8"))
+        for err in check_flake_lock(flake_text, lock):
+            g.fail(err)
+    except Exception as exc:
+        g.fail(f"flake.nix/flake.lock coherence check failed to run: {exc}")
+
 
 # ---------------------------------------------------------------------------
 # Gate 2: ABI Enum Extraction from Active Patch vs gguf_tensor_type.py & Docs
