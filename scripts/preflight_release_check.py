@@ -597,9 +597,14 @@ def check_syntax_and_tests(run_cpp: bool, g: GateResult) -> None:
             g.fail(f"Python syntax error in {py.relative_to(REPO_ROOT)}: {exc}")
 
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    for suite in ("gateway", "kv_cache", "scripts"):
+    for suite, pattern in (
+        ("gateway", "test_*.py"),
+        ("kv_cache", "test_*.py"),
+        ("scripts", "test_*.py"),
+        ("speculative", "test_trust_remote_code.py"),
+    ):
         res = subprocess.run(
-            [sys.executable, "-m", "unittest", "discover", "-s", suite, "-p", "test_*.py", "-v"],
+            [sys.executable, "-m", "unittest", "discover", "-s", suite, "-p", pattern, "-v"],
             cwd=REPO_ROOT,
             text=True,
             capture_output=True,
