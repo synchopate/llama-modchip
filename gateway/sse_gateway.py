@@ -2,6 +2,7 @@
 import os
 import codecs
 import hashlib
+import ipaddress
 import json
 import re
 import shlex
@@ -17,9 +18,65 @@ from collections import OrderedDict
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 UPSTREAM_BASE = os.environ.get("LLAMA_BACKEND_URL", os.environ.get("UPSTREAM_BASE", "http://127.0.0.1:8789"))
-GATEWAY_HOST = os.environ.get("GATEWAY_HOST", "127.0.0.1")
+# An empty/whitespace GATEWAY_HOST would make HTTPServer bind every interface,
+# so normalize it to the loopback default instead of failing open.
+GATEWAY_HOST = os.environ.get("GATEWAY_HOST", "127.0.0.1").strip() or "127.0.0.1"
 _DEFAULT_CORS_HOST = "127.0.0.1" if GATEWAY_HOST == "0.0.0.0" else GATEWAY_HOST
-GATEWAY_CORS_ORIGIN = os.environ.get("GATEWAY_CORS_ORIGIN", f"http://{_DEFAULT_CORS_HOST}:{os.environ.get('GATEWAY_PORT', '8787')}")
+GATEWAY_CORS_ORIGIN = os.environ.get(
+    "GATEWAY_CORS_ORIGIN",
+    f"http://{_DEFAULT_CORS_HOST}:{os.environ.get('GATEWAY_PORT', '8787')}",
+).strip()
+
+
+def _is_loopback_host(host) -> bool:
+    """True only for hosts known to stay on this machine.
+
+    Anything unrecognized (wildcards, LAN/public IPs, hostnames, empty
+    string, non-canonical forms such as "127.1") is treated as
+    non-loopback, so callers fail closed rather than guess.
+    """
+    h = (host or "").strip().lower()
+    if h in ("localhost", "localhost."):
+        return True
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1]
+        if ":" not in h:
+            return False
+    if ":" in h:
+        h = h.split("%", 1)[0]
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    mapped = getattr(ip, "ipv4_mapped", None)
+    return ip.is_loopback or (mapped is not None and mapped.is_loopback)
+
+
+def _validate_gateway_bind(host, api_key, cors_origin="") -> None:
+    """Fail closed on configurations that expose the gateway unauthenticated.
+
+    Raises ValueError unless: the bind host is loopback or an API key is
+    set, and a wildcard CORS origin is only combined with an API key
+    (otherwise any website could read responses from a loopback gateway).
+    """
+    if (api_key or "").strip():
+        return
+    if not _is_loopback_host(host):
+        raise ValueError(
+            f"GATEWAY_HOST={host!r} is not a loopback address and "
+            "GATEWAY_API_KEY is not set: refusing to expose the gateway "
+            "on the network without authentication (plain HTTP). Set "
+            "GATEWAY_API_KEY, or bind a loopback host (127.0.0.1 or "
+            "localhost)."
+        )
+    if (cors_origin or "").strip() == "*":
+        raise ValueError(
+            "GATEWAY_CORS_ORIGIN='*' without GATEWAY_API_KEY would let "
+            "any website read gateway responses: set GATEWAY_API_KEY or "
+            "restrict GATEWAY_CORS_ORIGIN to a specific origin."
+        )
+
+
 ALLOWED_POST_PATHS = frozenset({
     "/v1/messages",
     "/v1/messages/count_tokens",
@@ -1750,9 +1807,12 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
     def send_cors_headers(self):
         self.send_header("X-Modchip-Gateway", GATEWAY_BUILD_HASH)
-        if not GATEWAY_CORS_ORIGIN:
+        cors_origin = (GATEWAY_CORS_ORIGIN or "").strip()
+        if not cors_origin:
             return
-        self.send_header("Access-Control-Allow-Origin", GATEWAY_CORS_ORIGIN)
+        if cors_origin == "*" and not GATEWAY_API_KEY:
+            return
+        self.send_header("Access-Control-Allow-Origin", cors_origin)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "*")
 
@@ -1776,12 +1836,15 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _check_auth(self) -> bool:
-        if not GATEWAY_API_KEY:
+        # No key is only acceptable on loopback. Startup refuses a
+        # non-loopback bind without a key; this also fails closed if the
+        # handler is ever served without going through __main__.
+        if not GATEWAY_API_KEY and _is_loopback_host(GATEWAY_HOST):
             return True
         import hmac
         auth_hdr = self.headers.get("Authorization", "")
         token = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else self.headers.get("x-api-key", "").strip()
-        if hmac.compare_digest(token.encode("utf-8"), GATEWAY_API_KEY.encode("utf-8")):
+        if GATEWAY_API_KEY and hmac.compare_digest(token.encode("utf-8"), GATEWAY_API_KEY.encode("utf-8")):
             return True
         self.send_response(401)
         self.send_header("Content-Type", "application/json")
@@ -2424,6 +2487,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("GATEWAY_PORT", 8787))
+    try:
+        _validate_gateway_bind(GATEWAY_HOST, GATEWAY_API_KEY, GATEWAY_CORS_ORIGIN)
+    except ValueError as exc:
+        print(f"[Gateway] Refusing to start: {exc}", file=sys.stderr, flush=True)
+        sys.exit(2)
+    if GATEWAY_CORS_ORIGIN.strip() == "*":
+        print("[Gateway] Warning: GATEWAY_CORS_ORIGIN='*' allows any website to call the gateway (API key still required).", file=sys.stderr, flush=True)
     server = ThreadingHTTPServer((GATEWAY_HOST, port), GatewayHandler)
     print(f"[Gateway] Multi-threaded Listening on {GATEWAY_HOST}:{port} (Session-isolated, default: {_default_think_mode})", flush=True)
     server.serve_forever()
