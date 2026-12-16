@@ -66,7 +66,7 @@ One unified `llama-modchip v4.1.0` binary (`GLIBC <= 2.30`, static `libstdc++` &
 ### 1-Command Setup & Interactive Chat (Linux, macOS & Windows)
 
 ```bash
-git clone https://github.com/synchopate/llama-modchip.git
+git clone --branch v4.1.1 --depth 1 https://github.com/synchopate/llama-modchip.git
 cd llama-modchip
 ./modchip setup                  # Auto-detects 16GB / 32GB / 64GB RAM + CPU ISA, verifies SHA-256, writes start_server.sh
 ./modchip setup --preset monza          # Or directly install Inkling-2-Mini Monza-RS v3 (14.34 GiB, Apache 2.0, 100% std ggml)
@@ -74,10 +74,10 @@ cd llama-modchip
 ./modchip chat                   # Starts background server + SSE Gateway (:8787) and opens live streaming terminal chat
 ```
 
-Or bootstrap directly on a clean Linux host without cloning manually:
+Or bootstrap directly on a clean Linux host without cloning manually. The bootstrap is pinned to the `v4.1.1` release tag (never `main`) and verifies the cloned checkout before executing anything; download-and-inspect first if you prefer:
 
 ```bash
-curl -sL https://raw.githubusercontent.com/synchopate/llama-modchip/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/v4.1.1/install.sh | bash
 ```
 
 ### Direct Portable Binary Run (`GLIBC_2.30` Linux `x86_64` `-avx512` / `-avx2`)

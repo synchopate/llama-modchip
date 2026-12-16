@@ -3,8 +3,11 @@
 # install.sh — Interactive Zero-to-Running Installer for llama-modchip (v4.1.0)
 # ==============================================================================
 # Usage:
-#   One-liner (from scratch):
-#     curl -sL https://raw.githubusercontent.com/synchopate/llama-modchip/main/install.sh | bash
+#   One-liner (from scratch, pinned to a release tag/commit — never `main`):
+#     curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/v4.1.1/install.sh | bash
+#   Safer variant: download first, inspect, then run (optional 40-hex commit pin):
+#     curl -fsSLO https://raw.githubusercontent.com/synchopate/llama-modchip/v4.1.1/install.sh
+#     less install.sh && bash install.sh
 #
 #   From cloned repo:
 #     ./install.sh [options]
@@ -29,20 +32,102 @@
 # ==============================================================================
 set -euo pipefail
 
-# If piped via `curl ... | bash`, bootstrap the repository first and re-exec
+# If piped via `curl ... | bash`, bootstrap the repository first and re-exec.
+# Defaults to the pinned release tag (`MODCHIP_BOOTSTRAP_REF`, never `main`) and
+# honors an explicit 40-hex `MODCHIP_BOOTSTRAP_COMMIT` pin when provided.
+# An existing `./llama-modchip` checkout is reused ONLY if it is a clean git
+# checkout at the exact pinned tag/commit (never executes tampered trees).
+MODCHIP_BOOTSTRAP_REF="${MODCHIP_BOOTSTRAP_REF:-v4.1.1}"
+MODCHIP_BOOTSTRAP_COMMIT="${MODCHIP_BOOTSTRAP_COMMIT:-}"
 SCRIPT_SOURCE="${BASH_SOURCE[0]:-}"
 if [[ -z "$SCRIPT_SOURCE" ]] || [[ ! -f "$(dirname "$SCRIPT_SOURCE")/patches/llama-modchip-v4.1.0.patch" ]]; then
-    echo "=============================================================================="
-    echo " [*] Bootstrapping llama-modchip v4.1.0 repository..."
-    echo "=============================================================================="
-    if [[ ! -d "./llama-modchip" ]]; then
-        if command -v git >/dev/null 2>&1; then
-            git clone https://github.com/synchopate/llama-modchip.git ./llama-modchip
-        else
-            mkdir -p ./llama-modchip
-            curl -fsSL https://github.com/synchopate/llama-modchip/archive/refs/heads/main.tar.gz \
-                | tar -xz --strip-components=1 -C ./llama-modchip
+    if [[ -n "$MODCHIP_BOOTSTRAP_COMMIT" ]]; then
+        if [[ ! "$MODCHIP_BOOTSTRAP_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo " [!] Invalid MODCHIP_BOOTSTRAP_COMMIT (expected 40 lowercase hex chars): ${MODCHIP_BOOTSTRAP_COMMIT}" >&2
+            exit 1
         fi
+        BOOTSTRAP_LABEL="commit ${MODCHIP_BOOTSTRAP_COMMIT}"
+        BOOTSTRAP_ARCHIVE_URL="https://github.com/synchopate/llama-modchip/archive/${MODCHIP_BOOTSTRAP_COMMIT}.tar.gz"
+    else
+        if [[ ! "$MODCHIP_BOOTSTRAP_REF" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?([.-][A-Za-z0-9]+)?$ ]]; then
+            echo " [!] Invalid MODCHIP_BOOTSTRAP_REF (expected release tag vX.Y.Z): ${MODCHIP_BOOTSTRAP_REF}" >&2
+            exit 1
+        fi
+        BOOTSTRAP_LABEL="tag ${MODCHIP_BOOTSTRAP_REF}"
+        BOOTSTRAP_ARCHIVE_URL="https://github.com/synchopate/llama-modchip/archive/refs/tags/${MODCHIP_BOOTSTRAP_REF}.tar.gz"
+    fi
+    echo "=============================================================================="
+    echo " [*] Bootstrapping llama-modchip repository (pinned ${BOOTSTRAP_LABEL})..."
+    echo "=============================================================================="
+    if [[ -e "./llama-modchip" ]]; then
+        if [[ ! -d "./llama-modchip/.git" ]] || ! command -v git >/dev/null 2>&1; then
+            echo " [!] ./llama-modchip already exists and is not a verifiable git checkout." >&2
+            echo "     Refusing to execute it. Move or remove ./llama-modchip and retry." >&2
+            exit 1
+        fi
+        EXISTING_HEAD="$(git -C ./llama-modchip rev-parse --verify HEAD 2>/dev/null || true)"
+        if [[ -n "$MODCHIP_BOOTSTRAP_COMMIT" ]]; then
+            EXPECTED_HEAD="$MODCHIP_BOOTSTRAP_COMMIT"
+        else
+            EXPECTED_HEAD="$(git -C ./llama-modchip rev-parse --verify "refs/tags/${MODCHIP_BOOTSTRAP_REF}^{commit}" 2>/dev/null || true)"
+        fi
+        if [[ -z "$EXISTING_HEAD" || -z "$EXPECTED_HEAD" || "$EXISTING_HEAD" != "$EXPECTED_HEAD" ]]; then
+            echo " [!] ./llama-modchip already exists but is not at the pinned ${BOOTSTRAP_LABEL}" >&2
+            echo "     expected: ${EXPECTED_HEAD:-<tag ${MODCHIP_BOOTSTRAP_REF} not found>}" >&2
+            echo "     found:    ${EXISTING_HEAD:-<unreadable HEAD>}" >&2
+            echo "     Refusing to execute it. Move it aside, or check out the pinned" >&2
+            echo "     revision yourself and run ./llama-modchip/install.sh directly." >&2
+            exit 1
+        fi
+        if [[ -n "$(git -C ./llama-modchip status --porcelain --untracked-files=normal 2>/dev/null)" ]]; then
+            echo " [!] ./llama-modchip has local modifications or untracked files (dirty working tree)." >&2
+            echo "     Refusing to execute a modified checkout. Clean/move ./llama-modchip or run ./llama-modchip/install.sh directly." >&2
+            exit 1
+        fi
+    elif command -v git >/dev/null 2>&1; then
+        TMP_CLONE_DIR="$(mktemp -d "${PWD}/.llama-modchip-clone.XXXXXX")"
+        trap 'rm -rf "${TMP_CLONE_DIR:-}"' EXIT
+        if [[ -n "$MODCHIP_BOOTSTRAP_COMMIT" ]]; then
+            git init -q "$TMP_CLONE_DIR"
+            git -C "$TMP_CLONE_DIR" remote add origin https://github.com/synchopate/llama-modchip.git
+            git -C "$TMP_CLONE_DIR" fetch --depth 1 origin "$MODCHIP_BOOTSTRAP_COMMIT"
+            git -C "$TMP_CLONE_DIR" checkout --detach FETCH_HEAD
+            CLONED_HEAD="$(git -C "$TMP_CLONE_DIR" rev-parse --verify HEAD)"
+            if [[ "$CLONED_HEAD" != "$MODCHIP_BOOTSTRAP_COMMIT" ]]; then
+                echo " [!] Cloned HEAD ${CLONED_HEAD} != pinned ${MODCHIP_BOOTSTRAP_COMMIT}; aborting." >&2
+                exit 1
+            fi
+        else
+            git clone --branch "$MODCHIP_BOOTSTRAP_REF" --depth 1 --config advice.detachedHead=false \
+                https://github.com/synchopate/llama-modchip.git "$TMP_CLONE_DIR"
+            CLONED_HEAD="$(git -C "$TMP_CLONE_DIR" rev-parse --verify HEAD)"
+            TAG_HEAD="$(git -C "$TMP_CLONE_DIR" rev-parse --verify "refs/tags/${MODCHIP_BOOTSTRAP_REF}^{commit}" 2>/dev/null || true)"
+            if [[ -z "$TAG_HEAD" || "$CLONED_HEAD" != "$TAG_HEAD" ]]; then
+                echo " [!] Cloned HEAD ${CLONED_HEAD} != pinned tag ${MODCHIP_BOOTSTRAP_REF} (${TAG_HEAD:-missing}); aborting." >&2
+                exit 1
+            fi
+        fi
+        if [[ ! -f "${TMP_CLONE_DIR}/install.sh" ]]; then
+            echo " [!] Bootstrapped repository is missing install.sh; aborting." >&2
+            exit 1
+        fi
+        mv "$TMP_CLONE_DIR" ./llama-modchip
+        trap - EXIT
+    else
+        # No git: download into a temporary directory and move atomically so a
+        # failed transfer never leaves an empty ./llama-modchip blocking retries.
+        # Note: GitHub does not guarantee a stable SHA-256 for generated
+        # archives, so prefer the git path when available.
+        TMP_EXTRACT_DIR="$(mktemp -d "${PWD}/.llama-modchip-extract.XXXXXX")"
+        trap 'rm -rf "${TMP_EXTRACT_DIR:-}"' EXIT
+        curl -fsSL "$BOOTSTRAP_ARCHIVE_URL" \
+            | tar -xz --strip-components=1 -C "$TMP_EXTRACT_DIR"
+        if [[ ! -f "${TMP_EXTRACT_DIR}/install.sh" ]]; then
+            echo " [!] Downloaded archive is missing install.sh; aborting." >&2
+            exit 1
+        fi
+        mv "$TMP_EXTRACT_DIR" ./llama-modchip
+        trap - EXIT
     fi
     cd ./llama-modchip
     exec bash ./install.sh "$@"
