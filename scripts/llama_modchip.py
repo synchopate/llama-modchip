@@ -267,6 +267,11 @@ def inspect_gguf(path: str) -> GGUFModelInfo:
                 pass
 
     arch = str(meta.get("general.architecture", "unknown"))
+    # GGUF metadata is untrusted input (third-party model files): the arch
+    # string flows into generated shell scripts, so reject anything that is
+    # not a plain architecture identifier before it can reach a shell.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", arch):
+        raise ValueError(f"Refusing GGUF with unsafe general.architecture: {arch!r}")
     name = str(meta.get("general.name", os.path.basename(path)))
     block_count = _scalar_or_mean_pos_int(meta.get(f"{arch}.block_count", 0), 0)
     nextn_layers = _scalar_or_mean_pos_int(meta.get(f"{arch}.nextn_predict_layers", 0), 0)
