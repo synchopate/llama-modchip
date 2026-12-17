@@ -12,6 +12,7 @@
 #   ./modchip web                   # Open Live Web Chat & Telemetry HUD (http://127.0.0.1:8787)
 #   ./modchip claude [args]         # Launch Claude Code CLI wired to local CPU engine
 #   ./modchip status                # Inspect live server, HugePages & per-UID Modchip SHM
+#   ./modchip cluster <cmd> [args]  # Multi-node CPU/Hybrid cluster (keygen|worker|plan|start|doctor|status|stop)
 #   ./modchip checksums             # Print pinned v4.1.0 Fleet GGUF & portable binary SHA-256s
 #   ./modchip tui                   # Launch interactive Curses TUI controller
 #   ./modchip stop                  # Stop background server & gateway
@@ -827,6 +828,10 @@ cmd_tui() {
     exec python3 "${REPO_ROOT}/scripts/llama_modchip.py" --model "$model" --port "$SERVER_PORT" --tui
 }
 
+cmd_cluster() {
+    WORKSPACE_DIR="$WORKSPACE_DIR" exec python3 "${REPO_ROOT}/scripts/modchip_cluster.py" "$@"
+}
+
 cmd_help() {
     awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
 }
@@ -847,6 +852,7 @@ case "$SUBCMD" in
     web|ui)          cmd_web "$@" ;;
     claude)          cmd_claude "$@" ;;
     status|info)     cmd_status ;;
+    cluster)         cmd_cluster "$@" ;;
     checksums|sha256) cmd_checksums ;;
     tui)             cmd_tui "$@" ;;
     -h|--help|help)  cmd_help ;;

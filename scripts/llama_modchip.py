@@ -182,6 +182,7 @@ class GGUFModelInfo:
     effective_expert_units: int
     has_mtp: bool = False
     ple_dim: int = 0
+    nextn_layers: int = 0
 
     @property
     def is_hybrid_ssm(self) -> bool:
@@ -275,8 +276,10 @@ def inspect_gguf(path: str) -> GGUFModelInfo:
     name = str(meta.get("general.name", os.path.basename(path)))
     block_count = _scalar_or_mean_pos_int(meta.get(f"{arch}.block_count", 0), 0)
     nextn_layers = _scalar_or_mean_pos_int(meta.get(f"{arch}.nextn_predict_layers", 0), 0)
-    has_mtp = bool(nextn_layers > 0 or has_blk48_mtp_tensor or (arch == "qwen4exp" and block_count >= 49))
-    trunk_blocks = (block_count - 1) if (arch == "qwen4exp" and has_mtp and block_count >= 49) else block_count
+    if nextn_layers <= 0 and (has_blk48_mtp_tensor or (arch == "qwen4exp" and block_count >= 49)):
+        nextn_layers = 1
+    has_mtp = bool(nextn_layers > 0)
+    trunk_blocks = (block_count - nextn_layers) if (has_mtp and block_count > nextn_layers) else block_count
     ple_dim = _scalar_or_mean_pos_int(meta.get(f"{arch}.embedding_length_per_layer_input", 0), 0)
 
     context_length = _scalar_or_mean_pos_int(meta.get(f"{arch}.context_length", 4096), 4096)
@@ -398,6 +401,7 @@ def inspect_gguf(path: str) -> GGUFModelInfo:
         effective_expert_units=effective_units,
         has_mtp=has_mtp,
         ple_dim=ple_dim,
+        nextn_layers=nextn_layers,
     )
 
 

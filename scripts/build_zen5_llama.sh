@@ -16,6 +16,7 @@ export HF_UI_VERSION="${HF_UI_VERSION:-b${LLAMA_BUILD_NUM}}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PATCH_FILE="${REPO_ROOT}/patches/llama-modchip-v4.1.0.patch"
+RPC_PATCH_FILE="${REPO_ROOT}/patches/modchip-rpc-cluster.patch"
 OS_NAME="$(uname -s)"
 ARCH_NAME="$(uname -m)"
 NPROC="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 8)"
@@ -45,10 +46,16 @@ reset_tree() {
         "$LLAMA_DIR/ggml/src/ggml-cpu/sf1bit_lmhead.h" \
         "$LLAMA_DIR/src/modchip-sparse-down.h" \
         "$LLAMA_DIR/src/modchip-sparse-up.h" \
-        "$LLAMA_DIR/tools/server/rc_harp_radix.h"
+        "$LLAMA_DIR/tools/server/rc_harp_radix.h" \
+        "$LLAMA_DIR/ggml/src/ggml-rpc/rpc-auth.h"
     while read -r created_file; do
         [[ -n "$created_file" ]] && rm -f "$LLAMA_DIR/$created_file"
     done < <(git -C "$REPO_ROOT" apply --summary "$PATCH_FILE" 2>/dev/null | awk '/create mode/{print $4}')
+    if [[ -f "$RPC_PATCH_FILE" ]]; then
+        while read -r created_file; do
+            [[ -n "$created_file" ]] && rm -f "$LLAMA_DIR/$created_file"
+        done < <(git -C "$REPO_ROOT" apply --summary "$RPC_PATCH_FILE" 2>/dev/null | awk '/create mode/{print $4}')
+    fi
 }
 
 if [[ ! -d "$LLAMA_DIR" ]]; then
@@ -87,6 +94,29 @@ else
         exit 1
     fi
 fi
+
+RPC_OPT="${GGML_RPC:-ON}"
+RPC_RDMA_OPT="${GGML_RPC_RDMA:-OFF}"
+case "$RPC_OPT" in
+    OFF|off|0|FALSE|false|NO|no|"")
+        RPC_ENABLED=0
+        ;;
+    *)
+        RPC_ENABLED=1
+        if [[ -f "$RPC_PATCH_FILE" ]]; then
+            echo "[*] Applying hardened multi-node RPC cluster patch ($(basename "$RPC_PATCH_FILE"))..."
+            if git -C "$LLAMA_DIR" apply --reverse --check "$RPC_PATCH_FILE" 2>/dev/null; then
+                echo "[i] modchip-rpc-cluster.patch already applied cleanly in $LLAMA_DIR."
+            elif git -C "$LLAMA_DIR" apply --check "$RPC_PATCH_FILE"; then
+                git -C "$LLAMA_DIR" apply "$RPC_PATCH_FILE"
+                echo "[+] modchip-rpc-cluster.patch applied cleanly."
+            else
+                echo "[!] ERROR: Failed to apply $RPC_PATCH_FILE onto $LLAMA_DIR." >&2
+                exit 1
+            fi
+        fi
+        ;;
+esac
 
 SHARED_LIBS_DEFAULT="ON"
 if [[ "${PORTABLE_STATIC:-0}" == "1" ]]; then
@@ -210,9 +240,14 @@ esac
 CMAKE_ISA_ARGS+=(
     -DGGML_VULKAN="${VULKAN_OPT}"
     -DGGML_CUDA="${CUDA_OPT}"
+    -DGGML_RPC="${RPC_OPT}"
+    -DGGML_RPC_RDMA="${RPC_RDMA_OPT}"
 )
 
 BUILD_TARGETS=(llama-server llama-cli llama-quantize llama-bench llama-perplexity)
+if [[ "${RPC_ENABLED:-0}" == "1" ]]; then
+    BUILD_TARGETS+=(ggml-rpc-server)
+fi
 if [[ "${BUILD_TESTS:-0}" == "1" ]]; then
     CMAKE_ISA_ARGS+=(-DLLAMA_BUILD_TESTS=ON)
     BUILD_TARGETS+=(test-quantize-fns test-backend-ops test-llama-archs)

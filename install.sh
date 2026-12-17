@@ -871,6 +871,7 @@ if [[ "$PREBUILT_OK" == "0" ]]; then
     cp -f "${LLAMA_BUILD_DIR}/build/bin/llama-quantize" "${WORKSPACE_DIR}/bin/llama-quantize" 2>/dev/null || true
     cp -f "${LLAMA_BUILD_DIR}/build/bin/llama-perplexity" "${WORKSPACE_DIR}/bin/llama-perplexity" 2>/dev/null || true
     cp -f "${LLAMA_BUILD_DIR}/build/bin/llama-bench" "${WORKSPACE_DIR}/bin/llama-bench" 2>/dev/null || true
+    cp -f "${LLAMA_BUILD_DIR}/build/bin/ggml-rpc-server" "${WORKSPACE_DIR}/bin/ggml-rpc-server" 2>/dev/null || true
     echo "[+] Installed unified v4.1.0 binary: ${WORKSPACE_DIR}/bin/llama-server-nemotron"
 fi
 
