@@ -93,6 +93,53 @@ def _events(rendered):
     return events
 
 
+def _assert_valid_sse_blocks(testcase, events):
+    """Verify Anthropic SSE block lifecycle invariants and forbid empty text blocks."""
+    blocks = []
+    active = None
+    expected_idx = 0
+    for ev in events:
+        etype = ev.get("type")
+        if etype == "content_block_start":
+            testcase.assertIsNone(active, f"nested content_block_start before stop: {events}")
+            idx = ev["index"]
+            testcase.assertEqual(idx, expected_idx, f"non-sequential block index in {events}")
+            expected_idx += 1
+            cb = ev["content_block"]
+            active = {
+                "index": idx,
+                "type": cb["type"],
+                "name": cb.get("name"),
+                "text": "",
+                "thinking": "",
+                "partial_json": "",
+                "deltas": 0,
+            }
+        elif etype == "content_block_delta":
+            testcase.assertIsNotNone(active, f"delta without open block: {events}")
+            testcase.assertEqual(ev["index"], active["index"], f"delta index mismatch: {events}")
+            delta = ev["delta"]
+            active["deltas"] += 1
+            if delta.get("type") == "text_delta":
+                active["text"] += delta.get("text", "")
+            elif delta.get("type") == "thinking_delta":
+                active["thinking"] += delta.get("thinking", "")
+            elif delta.get("type") == "input_json_delta":
+                active["partial_json"] += delta.get("partial_json", "")
+        elif etype == "content_block_stop":
+            testcase.assertIsNotNone(active, f"stop without open block: {events}")
+            testcase.assertEqual(ev["index"], active["index"], f"stop index mismatch: {events}")
+            if active["type"] == "text":
+                testcase.assertGreater(active["deltas"], 0, f"empty text block emitted: {events}")
+                testcase.assertTrue(active["text"], f"blank text block emitted: {events}")
+            elif active["type"] == "tool_use":
+                testcase.assertGreater(active["deltas"], 0, f"empty tool_use block emitted: {events}")
+            blocks.append(active)
+            active = None
+    testcase.assertIsNone(active, f"unclosed content block at stream end: {events}")
+    return blocks
+
+
 class ToolCallStreamingTest(unittest.TestCase):
     def _run(self, parts):
         stream_filter = gw.ThinkBlockFilter(
@@ -102,26 +149,14 @@ class ToolCallStreamingTest(unittest.TestCase):
         return _events(rendered)
 
     def _assert_single_bash_call(self, events):
-        starts = [
-            e
-            for e in events
-            if e["type"] == "content_block_start"
-            and e.get("content_block", {}).get("type") == "tool_use"
-        ]
-        self.assertEqual(len(starts), 1, events)
-        self.assertEqual(starts[0]["content_block"]["name"], "Bash")
-        deltas = [
-            e
-            for e in events
-            if e["type"] == "content_block_delta"
-            and e.get("delta", {}).get("type") == "input_json_delta"
-        ]
-        self.assertEqual(len(deltas), 1, events)
-        self.assertEqual(
-            json.loads(deltas[0]["delta"]["partial_json"]), {"command": "ls"}
-        )
+        blocks = _assert_valid_sse_blocks(self, events)
+        tool_blocks = [b for b in blocks if b["type"] == "tool_use"]
+        self.assertEqual(len(tool_blocks), 1, events)
+        self.assertEqual(tool_blocks[0]["name"], "Bash")
+        self.assertEqual(json.loads(tool_blocks[0]["partial_json"]), {"command": "ls"})
         message_delta = next(e for e in events if e["type"] == "message_delta")
         self.assertEqual(message_delta["delta"]["stop_reason"], "tool_use")
+        return blocks
 
     def test_tool_call_in_one_delta(self):
         text = (
@@ -129,7 +164,8 @@ class ToolCallStreamingTest(unittest.TestCase):
             + '{"name": "Bash", "arguments": {"command": "ls"}}'
             + TOOL_CLOSE
         )
-        self._assert_single_bash_call(self._run([text]))
+        blocks = self._assert_single_bash_call(self._run([text]))
+        self.assertEqual([(b["index"], b["type"]) for b in blocks], [(0, "tool_use")])
 
     def test_close_tag_split_across_deltas(self):
         text = (
@@ -139,7 +175,8 @@ class ToolCallStreamingTest(unittest.TestCase):
         )
         for split in range(1, len(text)):
             with self.subTest(split=split):
-                self._assert_single_bash_call(self._run([text[:split], text[split:]]))
+                blocks = self._assert_single_bash_call(self._run([text[:split], text[split:]]))
+                self.assertEqual([(b["index"], b["type"]) for b in blocks], [(0, "tool_use")])
 
     def test_text_before_and_after_tool_call(self):
         text = (
@@ -494,6 +531,410 @@ class ShmSlot0AndWarmupSecurityTest(unittest.TestCase):
             if os.name != "nt":
                 self.assertEqual(st.st_mode & 0o777, 0o600)
             self.assertEqual(json.loads(out.read_text(encoding="utf-8")), {"model": "test", "ok": True})
+
+
+class SplitTagNormalizationTest(unittest.TestCase):
+    """Regression tests for synchopate/llama-modchip#86 (split opening/stray tags & empty text blocks)."""
+
+    BASH_SCHEMA = {"Bash": {"command": {"type": "string"}}}
+    BASH_TOOL_XML = TOOL_OPEN + '{"name": "Bash", "arguments": {"command": "ls"}}' + TOOL_CLOSE
+    DSML_BASH_FULL = (
+        gw.DSML_TOOL_OPEN
+        + f'<{gw.DSML_MARKER}invoke name="Bash">'
+        + f'<{gw.DSML_MARKER}parameter name="command" string="true">ls</{gw.DSML_MARKER}parameter>'
+        + f'</{gw.DSML_MARKER}invoke>'
+        + gw.DSML_TOOL_CLOSE_FULL
+    )
+    DSML_BASH_PLAIN = (
+        gw.DSML_TOOL_OPEN
+        + f'<{gw.DSML_MARKER}invoke name="Bash">'
+        + f'<{gw.DSML_MARKER}parameter name="command" string="true">ls</parameter>'
+        + "</invoke>"
+        + gw.DSML_TOOL_CLOSE_PLAIN
+    )
+
+    def _run(self, parts, mode="no", schemas=None):
+        stream_filter = gw.ThinkBlockFilter(mode=mode, schemas=schemas)
+        rendered = stream_filter.feed(_stream(parts)) + stream_filter.flush()
+        events = _events(rendered)
+        blocks = _assert_valid_sse_blocks(self, events)
+        return events, blocks
+
+    def test_split_think_rescues_in_no_mode(self):
+        payload = "<think>The answer is 42.</think>"
+        cases = (
+            [payload],
+            list(payload),
+            ["  <", "think>The answer is 42.</think>"],
+            ["  ", "<", "th", "ink>The answer is 42.</think>"],
+            *([payload[:i], payload[i:]] for i in range(1, len(payload))),
+        )
+        for parts in cases:
+            with self.subTest(parts=parts if len(parts) <= 4 else f"len={len(parts)}"):
+                events, blocks = self._run(parts, mode="no", schemas={})
+                self.assertEqual([(b["index"], b["type"], b["text"]) for b in blocks], [(0, "text", "The answer is 42.")])
+                md = next(e for e in events if e["type"] == "message_delta")
+                self.assertEqual(md["delta"]["stop_reason"], "end_turn")
+
+    def test_split_think_with_trailing_text_in_med_and_no_modes(self):
+        payload = "<think>step one</think>Final answer."
+        for mode in ("no", "med"):
+            expected_types = ["text"] if mode == "no" else ["thinking", "text"]
+            for parts in ([payload], list(payload), *([payload[:i], payload[i:]] for i in range(1, len(payload)))):
+                with self.subTest(mode=mode, parts=parts if len(parts) <= 2 else "1-char"):
+                    _, blocks = self._run(parts, mode=mode, schemas={})
+                    self.assertEqual([b["type"] for b in blocks], expected_types)
+                    self.assertEqual(blocks[-1]["text"], "Final answer.")
+                    if mode == "med":
+                        self.assertEqual(blocks[0]["thinking"], "step one")
+
+    def test_split_stray_closing_tags_stripped_invariantly(self):
+        for tag in ("</think>", "</tool_call>", gw.DSML_TOOL_CLOSE_FULL, gw.DSML_TOOL_CLOSE_PLAIN):
+            payload = tag + "Hello"
+            for schemas in (None, {}, self.BASH_SCHEMA):
+                cases = (
+                    [payload],
+                    list(payload),
+                    ["  " + tag[:2], tag[2:] + "Hello"],
+                    *([payload[:i], payload[i:]] for i in range(1, len(tag) + 1)),
+                )
+                for parts in cases:
+                    with self.subTest(tag=tag, schemas=schemas, parts=parts if len(parts) <= 2 else "1-char"):
+                        _, blocks = self._run(parts, mode="no", schemas=schemas)
+                        self.assertEqual([(b["index"], b["type"], b["text"]) for b in blocks], [(0, "text", "Hello")])
+
+    def test_back_to_back_split_tags_and_leading_whitespace(self):
+        parts = [
+            "  \n</tool_",
+            "call>  <th",
+            "ink>plan</th",
+            "ink>\n  <tool",
+            '_call>{"name": "Bash", "arguments": {"command": "ls"}}</tool_call>',
+        ]
+        events, blocks = self._run(parts, mode="no", schemas=self.BASH_SCHEMA)
+        self.assertEqual([(b["index"], b["type"], b["name"]) for b in blocks], [(0, "tool_use", "Bash")])
+        self.assertEqual(json.loads(blocks[0]["partial_json"]), {"command": "ls"})
+        md = next(e for e in events if e["type"] == "message_delta")
+        self.assertEqual(md["delta"]["stop_reason"], "tool_use")
+
+    def test_partial_tag_prefix_followed_by_non_tag_text_flushes_in_order(self):
+        cases = (
+            (["<th", "is is text"], "<this is text"),
+            (["<", " 5"], "< 5"),
+            (["  <", " 5"], "< 5"),
+            (["</tool_call", "x"], "</tool_callx"),
+            ([f"<{gw.DSML_MARKER}", "plain text"], f"<{gw.DSML_MARKER}plain text"),
+            (list("<this is a longer response exceeding holdback."), "<this is a longer response exceeding holdback."),
+        )
+        for parts, expected in cases:
+            with self.subTest(expected=expected):
+                _, blocks = self._run(parts, mode="no", schemas=self.BASH_SCHEMA)
+                self.assertEqual([(b["index"], b["type"], b["text"]) for b in blocks], [(0, "text", expected)])
+
+    def test_eof_while_holding_partial_tag_prefix_flushes_as_text(self):
+        for parts, expected in (
+            (["<"], "<"),
+            (["<th"], "<th"),
+            (["</tool_"], "</tool_"),
+            ([f"<{gw.DSML_MARKER}"], f"<{gw.DSML_MARKER}"),
+            (["  <th"], "<th"),
+            (["<", "t", "h"], "<th"),
+        ):
+            with self.subTest(parts=parts):
+                _, blocks = self._run(parts, mode="no", schemas=self.BASH_SCHEMA)
+                self.assertEqual([(b["index"], b["type"], b["text"]) for b in blocks], [(0, "text", expected)])
+
+    def test_held_init_prefix_flushes_before_native_tool_or_thinking(self):
+        def _build(next_type, next_block, next_delta):
+            return (
+                _event("message_start", message={"id": "msg", "type": "message", "role": "assistant", "content": [], "model": "test", "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+                + _event("content_block_start", index=0, content_block={"type": "text", "text": ""})
+                + _event("content_block_delta", index=0, delta={"type": "text_delta", "text": "<th"})
+                + _event("content_block_stop", index=0)
+                + _event("content_block_start", index=1, content_block=next_block)
+                + _event("content_block_delta", index=1, delta=next_delta)
+                + _event("content_block_stop", index=1)
+                + _event("message_delta", delta={"stop_reason": "end_turn", "stop_sequence": None}, usage={"output_tokens": 2})
+                + _event("message_stop")
+            )
+
+        stream_tool = _build(
+            "tool_use",
+            {"type": "tool_use", "id": "call_1", "name": "Bash", "input": {}},
+            {"type": "input_json_delta", "partial_json": '{"command":"ls"}'},
+        )
+        f_tool = gw.ThinkBlockFilter(mode="med", schemas=self.BASH_SCHEMA)
+        blocks_tool = _assert_valid_sse_blocks(self, _events(f_tool.feed(stream_tool) + f_tool.flush()))
+        self.assertEqual([(b["index"], b["type"]) for b in blocks_tool], [(0, "text"), (1, "tool_use")])
+        self.assertEqual(blocks_tool[0]["text"], "<th")
+
+        stream_think = _build(
+            "thinking",
+            {"type": "thinking", "thinking": ""},
+            {"type": "thinking_delta", "thinking": "hmm"},
+        )
+        f_think = gw.ThinkBlockFilter(mode="med", schemas={})
+        blocks_think = _assert_valid_sse_blocks(self, _events(f_think.feed(stream_think) + f_think.flush()))
+        self.assertEqual([(b["index"], b["type"]) for b in blocks_think], [(0, "text"), (1, "thinking")])
+        self.assertEqual(blocks_think[0]["text"], "<th")
+
+    def test_schemas_none_empty_and_allowlist_consistency(self):
+        # schemas=None allows tools across INIT, THINKING, and TEXT (including split openers and preceded by text).
+        for payload in (self.BASH_TOOL_XML, self.DSML_BASH_FULL, self.DSML_BASH_PLAIN):
+            for parts in ([payload], [payload[:5], payload[5:]], list(payload)):
+                with self.subTest(schemas="None", payload=payload[:16], parts=len(parts)):
+                    events, blocks = self._run(parts, mode="no", schemas=None)
+                    self.assertEqual([(b["index"], b["type"], b["name"]) for b in blocks], [(0, "tool_use", "Bash")])
+                    self.assertEqual(json.loads(blocks[0]["partial_json"]), {"command": "ls"})
+                    md = next(e for e in events if e["type"] == "message_delta")
+                    self.assertEqual(md["delta"]["stop_reason"], "tool_use")
+
+            # Preceded by prose -> enters TEXT state first; schemas=None must still detect tool calls there.
+            prose_payload = "Running:\n" + payload
+            for parts in ([prose_payload], list(prose_payload)):
+                with self.subTest(schemas="None-text", payload=payload[:16], parts=len(parts)):
+                    events, blocks = self._run(parts, mode="no", schemas=None)
+                    self.assertEqual([(b["index"], b["type"]) for b in blocks], [(0, "text"), (1, "tool_use")])
+                    self.assertEqual(blocks[0]["text"], "Running:\n")
+                    self.assertEqual(blocks[1]["name"], "Bash")
+                    md = next(e for e in events if e["type"] == "message_delta")
+                    self.assertEqual(md["delta"]["stop_reason"], "tool_use")
+
+        # schemas={} disables tool parsing everywhere and emits literal text without holding tool openers in INIT.
+        for payload in (self.BASH_TOOL_XML, self.DSML_BASH_FULL):
+            for parts in ([payload], [payload[:5], payload[5:]], list(payload)):
+                with self.subTest(schemas="empty", payload=payload[:16], parts=len(parts)):
+                    events, blocks = self._run(parts, mode="no", schemas={})
+                    self.assertEqual([(b["index"], b["type"]) for b in blocks], [(0, "text")])
+                    self.assertEqual(blocks[0]["text"], payload)
+                    md = next(e for e in events if e["type"] == "message_delta")
+                    self.assertEqual(md["delta"]["stop_reason"], "end_turn")
+
+        # With tools disabled, "<tool" is not a prefix of any active INIT tag and transitions to TEXT immediately.
+        f_disabled = gw.ThinkBlockFilter(mode="no", schemas={})
+        f_disabled.feed(_event("content_block_delta", index=0, delta={"type": "text_delta", "text": "<tool"}))
+        self.assertEqual(f_disabled.state, "TEXT")
+
+    def test_normal_text_immediate_transition_and_first_chunk_emission(self):
+        # Short non-'<' token leaves INIT immediately without waiting for tag holdback.
+        f_short = gw.ThinkBlockFilter(mode="no", schemas=self.BASH_SCHEMA)
+        f_short.feed(_event("content_block_delta", index=0, delta={"type": "text_delta", "text": "Hello"}))
+        self.assertEqual(f_short.state, "TEXT")
+
+        # Normal text longer than _TAG_HOLDBACK emits start + text_delta on the very first feed().
+        first_chunk = "Hello world, this is immediate first-token text!"
+        f_long = gw.ThinkBlockFilter(mode="no", schemas=self.BASH_SCHEMA)
+        out = f_long.feed(_event("content_block_delta", index=0, delta={"type": "text_delta", "text": first_chunk}))
+        evs = _events(out)
+        self.assertEqual(evs[0]["type"], "content_block_start")
+        self.assertEqual(evs[0]["content_block"]["type"], "text")
+        self.assertEqual(evs[1]["type"], "content_block_delta")
+        self.assertTrue(evs[1]["delta"]["text"].startswith("Hello world"))
+
+        # Strict tag prefix stays held in INIT with zero emitted events until more bytes arrive.
+        f_prefix = gw.ThinkBlockFilter(mode="no", schemas=self.BASH_SCHEMA)
+        self.assertEqual(
+            f_prefix.feed(_event("content_block_delta", index=0, delta={"type": "text_delta", "text": "<th"})),
+            "",
+        )
+        self.assertEqual(f_prefix.state, "INIT")
+
+    def test_inter_tool_commentary_emits_no_empty_text_block(self):
+        call1 = TOOL_OPEN + '{"name": "Bash", "arguments": {"command": "ls"}}' + TOOL_CLOSE
+        call2 = TOOL_OPEN + '{"name": "Bash", "arguments": {"command": "pwd"}}' + TOOL_CLOSE
+        # Suppressed inter-tool commentary must never leave an empty text block behind.
+        payload_long = call1 + "Now call tool:\n" + call2
+        for parts in ([payload_long], [call1, "Now call tool:\n", call2]):
+            with self.subTest(case="long", parts=len(parts)):
+                events, blocks = self._run(parts, mode="no", schemas=self.BASH_SCHEMA)
+                self.assertEqual([(b["index"], b["type"], b["name"]) for b in blocks], [
+                    (0, "tool_use", "Bash"),
+                    (1, "tool_use", "Bash"),
+                ])
+                self.assertEqual(
+                    [json.loads(b["partial_json"]) for b in blocks],
+                    [{"command": "ls"}, {"command": "pwd"}],
+                )
+                md = next(e for e in events if e["type"] == "message_delta")
+                self.assertEqual(md["delta"]["stop_reason"], "tool_use")
+
+        # Short commentary fitting within _TAG_HOLDBACK alongside "<tool_call" is suppressed even 1-char-at-a-time.
+        payload_short = call1 + "call:\n" + call2
+        for parts in ([payload_short], [call1, "call:\n", call2], list(payload_short)):
+            with self.subTest(case="short", parts=len(parts)):
+                events, blocks = self._run(parts, mode="no", schemas=self.BASH_SCHEMA)
+                self.assertEqual([(b["index"], b["type"], b["name"]) for b in blocks], [
+                    (0, "tool_use", "Bash"),
+                    (1, "tool_use", "Bash"),
+                ])
+
+        # Even when 1-char streaming flushes the leading prefix of longer commentary before "<tool_call>",
+        # every emitted block must remain non-empty and both tool calls must be parsed.
+        events, blocks = self._run(list(payload_long), mode="no", schemas=self.BASH_SCHEMA)
+        tool_blocks = [b for b in blocks if b["type"] == "tool_use"]
+        self.assertEqual(
+            [(b["name"], json.loads(b["partial_json"])) for b in tool_blocks],
+            [("Bash", {"command": "ls"}), ("Bash", {"command": "pwd"})],
+        )
+
+    def test_one_char_fuzz_splits_across_all_tag_families(self):
+        payloads = (
+            "<think>check</think>" + self.BASH_TOOL_XML,
+            "<think>check</think>" + self.DSML_BASH_FULL,
+            "<think>check</think>" + self.DSML_BASH_PLAIN,
+            "<think>check" + self.BASH_TOOL_XML,
+            "Intro.\n<think>plan</think>" + self.DSML_BASH_FULL + "\nTail.",
+        )
+        for mode in ("no", "med"):
+            for payload in payloads:
+                with self.subTest(mode=mode, payload=payload[:28]):
+                    _, single_blocks = self._run([payload], mode=mode, schemas=self.BASH_SCHEMA)
+                    _, char_blocks = self._run(list(payload), mode=mode, schemas=self.BASH_SCHEMA)
+                    norm = lambda bs: [(b["index"], b["type"], b["name"], b["text"], b["thinking"], b["partial_json"]) for b in bs]
+                    self.assertEqual(norm(char_blocks), norm(single_blocks))
+
+
+class GatewayStreamingHttpTest(unittest.TestCase):
+    """End-to-end loopback HTTP POST /v1/messages streaming tests through GatewayHandler."""
+
+    def _start_servers(self, upstream_parts_ref):
+        class _MockUpstreamHandler(gw.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == "/v1/models":
+                    body = json.dumps({"data": [{"id": "mock-model"}]}).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                if length:
+                    self.rfile.read(length)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                for part_event in (
+                    _event("message_start", message={"id": "msg_1", "type": "message", "role": "assistant", "content": [], "model": "mock-model", "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}),
+                    _event("content_block_start", index=0, content_block={"type": "text", "text": ""}),
+                    *(
+                        _event("content_block_delta", index=0, delta={"type": "text_delta", "text": p})
+                        for p in upstream_parts_ref["parts"]
+                    ),
+                    _event("content_block_stop", index=0),
+                    _event("message_delta", delta={"stop_reason": "end_turn", "stop_sequence": None}, usage={"output_tokens": 1}),
+                    _event("message_stop"),
+                ):
+                    self.wfile.write(part_event.encode("utf-8"))
+                    self.wfile.flush()
+
+        upstream_srv = ThreadingHTTPServer(("127.0.0.1", 0), _MockUpstreamHandler)
+        upstream_thread = threading.Thread(target=upstream_srv.serve_forever, daemon=True)
+        upstream_thread.start()
+        upstream_url = f"http://127.0.0.1:{upstream_srv.server_address[1]}"
+
+        saved = (gw.UPSTREAM_BASE, gw.GATEWAY_HOST, gw.GATEWAY_API_KEY)
+        gw.UPSTREAM_BASE = upstream_url
+        gw.GATEWAY_HOST = "127.0.0.1"
+        gw.GATEWAY_API_KEY = ""
+
+        gw_srv = ThreadingHTTPServer(("127.0.0.1", 0), gw.GatewayHandler)
+        gw_thread = threading.Thread(target=gw_srv.serve_forever, daemon=True)
+        gw_thread.start()
+
+        def _cleanup():
+            gw_srv.shutdown()
+            gw_srv.server_close()
+            upstream_srv.shutdown()
+            upstream_srv.server_close()
+            gw.UPSTREAM_BASE, gw.GATEWAY_HOST, gw.GATEWAY_API_KEY = saved
+
+        self.addCleanup(_cleanup)
+        return gw_srv.server_address[1]
+
+    def _post_stream(self, port, parts, upstream_parts_ref, *, tools=None, init_think="no"):
+        upstream_parts_ref["parts"] = parts
+        payload = {
+            "model": "mock-model",
+            "stream": True,
+            "max_tokens": 256,
+            "messages": [{"role": "user", "content": "hi"}],
+        }
+        if tools is not None:
+            payload["tools"] = tools
+        body = json.dumps(payload).encode("utf-8")
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            conn.request(
+                "POST",
+                "/v1/messages",
+                body=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Direct": "1",
+                    "X-Session-ID": f"test-{init_think}-{time.monotonic_ns()}",
+                    "X-Init-Think": init_think,
+                },
+            )
+            resp = conn.getresponse()
+            raw = resp.read().decode("utf-8")
+            self.assertEqual(resp.status, 200, raw)
+            events = _events(raw)
+            blocks = _assert_valid_sse_blocks(self, events)
+            return events, blocks
+        finally:
+            conn.close()
+
+    def test_loopback_http_streaming_split_tags(self):
+        upstream_parts_ref = {"parts": []}
+        port = self._start_servers(upstream_parts_ref)
+        bash_tools = [{
+            "name": "Bash",
+            "description": "Run command",
+            "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}},
+        }]
+
+        # 1. Split <think> in default mode="no" rescues the answer instead of dropping it.
+        events, blocks = self._post_stream(port, ["<", "think>The answer is 42.</think>"], upstream_parts_ref)
+        self.assertEqual([(b["index"], b["type"], b["text"]) for b in blocks], [(0, "text", "The answer is 42.")])
+
+        # 2. Split <tool_call> emits only tool_use at index 0 with no empty text block.
+        tc_payload = TOOL_OPEN + '{"name": "Bash", "arguments": {"command": "ls"}}' + TOOL_CLOSE
+        events, blocks = self._post_stream(port, [tc_payload[:5], tc_payload[5:]], upstream_parts_ref, tools=bash_tools)
+        self.assertEqual([(b["index"], b["type"], b["name"]) for b in blocks], [(0, "tool_use", "Bash")])
+        self.assertEqual(json.loads(blocks[0]["partial_json"]), {"command": "ls"})
+        md = next(e for e in events if e["type"] == "message_delta")
+        self.assertEqual(md["delta"]["stop_reason"], "tool_use")
+
+        # 3. 1-char split DSML tool call emits only tool_use at index 0 with no empty text block.
+        dsml_payload = SplitTagNormalizationTest.DSML_BASH_FULL
+        events, blocks = self._post_stream(port, list(dsml_payload), upstream_parts_ref, tools=bash_tools)
+        self.assertEqual([(b["index"], b["type"], b["name"]) for b in blocks], [(0, "tool_use", "Bash")])
+        self.assertEqual(json.loads(blocks[0]["partial_json"]), {"command": "ls"})
+        md = next(e for e in events if e["type"] == "message_delta")
+        self.assertEqual(md["delta"]["stop_reason"], "tool_use")
+
+        # 4. Split stray </tool_call> strips cleanly.
+        _, blocks = self._post_stream(port, ["</", "tool_call>Hello"], upstream_parts_ref, tools=bash_tools)
+        self.assertEqual([(b["index"], b["type"], b["text"]) for b in blocks], [(0, "text", "Hello")])
+
+        # 5. Literal "<th" at EOF flushes cleanly as text.
+        _, blocks = self._post_stream(port, ["<", "th"], upstream_parts_ref)
+        self.assertEqual([(b["index"], b["type"], b["text"]) for b in blocks], [(0, "text", "<th")])
+
+        # 6. Tool-less request (tools omitted -> schemas={}) refuses tool_call injection even when split.
+        events, blocks = self._post_stream(port, [tc_payload[:5], tc_payload[5:]], upstream_parts_ref, tools=None)
+        self.assertEqual([(b["index"], b["type"], b["text"]) for b in blocks], [(0, "text", tc_payload)])
+        md = next(e for e in events if e["type"] == "message_delta")
+        self.assertEqual(md["delta"]["stop_reason"], "end_turn")
 
 
 if __name__ == "__main__":
