@@ -219,7 +219,24 @@ class DsmlStreamingTest(unittest.TestCase):
             for start, delta in zip(starts, deltas)
         ]
 
+    def _assert_no_empty_text_blocks(self, events):
+        text_starts = [
+            e["index"]
+            for e in events
+            if e["type"] == "content_block_start" and e.get("content_block", {}).get("type") == "text"
+        ]
+        for idx in text_starts:
+            deltas = [
+                e["delta"].get("text", "")
+                for e in events
+                if e["type"] == "content_block_delta"
+                and e.get("index") == idx
+                and e.get("delta", {}).get("type") == "text_delta"
+            ]
+            self.assertTrue("".join(deltas), f"empty text block at index {idx} in {events}")
+
     def _assert_single_read(self, events):
+        self._assert_no_empty_text_blocks(events)
         self.assertEqual(
             self._tool_uses(events),
             [("Read", {"file_path": "/etc/hosts"})],
@@ -232,14 +249,25 @@ class DsmlStreamingTest(unittest.TestCase):
         for full_close in (True, False):
             with self.subTest(full_close=full_close):
                 block = _block(_invoke("Read", [("file_path", "/etc/hosts")], full_close=full_close), full_close=full_close)
-                self._assert_single_read(self._run([block]))
+                events = self._run([block])
+                self._assert_single_read(events)
+                starts = [e for e in events if e["type"] == "content_block_start"]
+                self.assertEqual([(s["index"], s["content_block"]["type"]) for s in starts], [(0, "tool_use")])
 
     def test_dsml_block_split_at_every_position(self):
         for full_close in (True, False):
             text = _block(_invoke("Read", [("file_path", "/etc/hosts")], full_close=full_close), full_close=full_close)
             for split in range(1, len(text)):
                 with self.subTest(full_close=full_close, split=split):
-                    self._assert_single_read(self._run([text[:split], text[split:]]))
+                    events = self._run([text[:split], text[split:]])
+                    self._assert_single_read(events)
+                    starts = [e for e in events if e["type"] == "content_block_start"]
+                    self.assertEqual([(s["index"], s["content_block"]["type"]) for s in starts], [(0, "tool_use")])
+            with self.subTest(full_close=full_close, split="1-char"):
+                events = self._run(list(text))
+                self._assert_single_read(events)
+                starts = [e for e in events if e["type"] == "content_block_start"]
+                self.assertEqual([(s["index"], s["content_block"]["type"]) for s in starts], [(0, "tool_use")])
 
     def test_text_before_and_after_the_block_is_kept_across_all_splits(self):
         # Covers all 234 split positions of official </｜DSML｜tool_calls> and all 151 split positions of plain </tool_calls>

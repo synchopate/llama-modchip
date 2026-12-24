@@ -424,6 +424,19 @@ DSML_PARAM_CLOSE_PLAIN = "</parameter>"
 _DSML_ATTR_RE = re.compile(r'([A-Za-z_][\w-]*)\s*=\s*"([^"]*)"')
 # Longest marker minus one (19 - 1 = 18): tail kept in buffers so tags split across SSE deltas are never missed.
 _TAG_HOLDBACK = max(len(DSML_TOOL_OPEN), len(DSML_TOOL_CLOSE_FULL)) - 1
+# Tags recognized at the start of a block in ThinkBlockFilter INIT state.
+# Split by tools_allowed so tool openers are never held back when tools are disabled.
+_INIT_BASE_TAGS = (
+    "<think>",
+    "</think>",
+    "</tool_call>",
+    DSML_TOOL_CLOSE_FULL,
+    DSML_TOOL_CLOSE_PLAIN,
+)
+_INIT_TOOL_TAGS = (
+    "<tool_call>",
+    DSML_TOOL_OPEN,
+)
 _MAX_TOOL_BUF_BYTES = 262144
 _MAX_RAW_SSE_BUF_BYTES = 4194304
 
@@ -662,24 +675,8 @@ class ThinkBlockFilter:
             self.upstream_cb_type = cb_type
             if cb_type == "tool_use":
                 out = []
-                if self.state == "TEXT":
-                    if self.buf:
-                        clean = self.buf.replace("</think>", "").replace("<think>", "")
-                        if clean:
-                            self.text_buf += clean
-                            out.append("event: content_block_delta\ndata: " + json.dumps({
-                                "type": "content_block_delta",
-                                "index": self.next_idx,
-                                "delta": {"type": "text_delta", "text": clean}
-                            }))
-                        self.buf = ""
-                    out.append("event: content_block_stop\ndata: " + json.dumps({
-                        "type": "content_block_stop",
-                        "index": self.next_idx
-                    }))
-                    self.next_idx += 1
-                    self.state = "INIT"
-                    self.native_text_open = False
+                if self.state in ("TEXT", "INIT"):
+                    self._flush_open_text(out)
                 elif self.state == "THINKING":
                     if self.mode != "no":
                         out.append("event: content_block_stop\ndata: " + json.dumps({
@@ -697,28 +694,11 @@ class ThinkBlockFilter:
                 return out
             elif cb_type == "thinking":
                 # A native thinking block may follow a text block that _feed_text
-                # opened lazily. Close it first so the two blocks never share an index.
+                # opened (or buffered) lazily. Flush and close it first so the two
+                # blocks never share an index.
                 out = []
-                if self.state == "TEXT" and self.native_text_open:
-                    if self.buf:
-                        clean = self.buf.replace("</think>", "").replace("<think>", "")
-                        if clean:
-                            self.text_buf += clean
-                            out.append("event: content_block_delta\ndata: " + json.dumps({
-                                "type": "content_block_delta",
-                                "index": self.next_idx,
-                                "delta": {"type": "text_delta", "text": clean}
-                            }))
-                        self.buf = ""
-                    # The text block was already emitted (even in mode "no"), so it
-                    # must always be closed and its index retired regardless of mode.
-                    out.append("event: content_block_stop\ndata: " + json.dumps({
-                        "type": "content_block_stop",
-                        "index": self.next_idx
-                    }))
-                    self.next_idx += 1
-                    self.native_text_open = False
-                    self.state = "INIT"
+                if self.state in ("TEXT", "INIT"):
+                    self._flush_open_text(out)
                 self.upstream_thinking_open = True
                 if self.mode != "no":
                     self.upstream_thinking_idx = self.next_idx
@@ -778,6 +758,47 @@ class ThinkBlockFilter:
             return out
 
         return [block]
+
+    def _emit_text_delta(self, out, text: str) -> None:
+        if not text:
+            return
+        if not self.native_text_open:
+            self.has_content_block = True
+            self.native_text_open = True
+            out.append("event: content_block_start\ndata: " + json.dumps({
+                "type": "content_block_start",
+                "index": self.next_idx,
+                "content_block": {"type": "text", "text": ""}
+            }))
+        self.text_buf += text
+        out.append("event: content_block_delta\ndata: " + json.dumps({
+            "type": "content_block_delta",
+            "index": self.next_idx,
+            "delta": {"type": "text_delta", "text": text}
+        }))
+
+    def _close_text_block(self, out) -> None:
+        if self.native_text_open:
+            out.append("event: content_block_stop\ndata: " + json.dumps({
+                "type": "content_block_stop",
+                "index": self.next_idx
+            }))
+            self.next_idx += 1
+            self.native_text_open = False
+
+    def _flush_open_text(self, out) -> None:
+        if self.state == "TEXT":
+            if self.buf:
+                clean = self.buf.replace("</think>", "").replace("<think>", "")
+                if clean:
+                    self._emit_text_delta(out, clean)
+                self.buf = ""
+            self._close_text_block(out)
+            self.state = "INIT"
+        elif self.state == "INIT" and self.buf:
+            self._emit_text_delta(out, self.buf)
+            self._close_text_block(out)
+            self.buf = ""
 
     def _emit_tool_call(self, out, parsed):
         name = parsed.get("name")
@@ -850,15 +871,13 @@ class ThinkBlockFilter:
                     self.state = "TOOL"
                     self.tool_buf = ""
                     self.tool_is_dsml = False
+                elif self.buf.startswith("<") and any(
+                    tag.startswith(self.buf)
+                    for tag in (_INIT_BASE_TAGS + _INIT_TOOL_TAGS if tools_allowed else _INIT_BASE_TAGS)
+                ):
+                    break
                 else:
                     self.state = "TEXT"
-                    self.has_content_block = True
-                    self.native_text_open = True
-                    out.append("event: content_block_start\ndata: " + json.dumps({
-                        "type": "content_block_start",
-                        "index": self.next_idx,
-                        "content_block": {"type": "text", "text": ""}
-                    }))
 
             elif self.state == "THINKING":
                 end_think = self.buf.find("</think>")
@@ -961,12 +980,6 @@ class ThinkBlockFilter:
                                 self._emit_tool_call(out, parsed)
                         else:
                             self.state = "TEXT"
-                            self.has_content_block = True
-                            out.append("event: content_block_start\ndata: " + json.dumps({
-                                "type": "content_block_start",
-                                "index": self.next_idx,
-                                "content_block": {"type": "text", "text": ""}
-                            }))
                     break
 
             elif self.state == "TEXT":
@@ -980,7 +993,7 @@ class ThinkBlockFilter:
                     prefix_before_dsml = self.buf[:dsml_pos]
                     if prefix_before_dsml and prefix_before_dsml.endswith("`"):
                         dsml_pos = -1
-                if not self.schemas:
+                if not tools_allowed:
                     tc_pos = -1
                     dsml_pos = -1
                 if tc_pos != -1 and dsml_pos != -1:
@@ -1008,17 +1021,8 @@ class ThinkBlockFilter:
                     )
                     clean_chunk = chunk.replace("</think>", "").replace("<think>", "")
                     if clean_chunk and not is_inter_tool_commentary:
-                        self.text_buf += clean_chunk
-                        out.append("event: content_block_delta\ndata: " + json.dumps({
-                            "type": "content_block_delta",
-                            "index": self.next_idx,
-                            "delta": {"type": "text_delta", "text": clean_chunk}
-                        }))
-                    out.append("event: content_block_stop\ndata: " + json.dumps({
-                        "type": "content_block_stop",
-                        "index": self.next_idx
-                    }))
-                    self.next_idx += 1
+                        self._emit_text_delta(out, clean_chunk)
+                    self._close_text_block(out)
                     self.buf = self.buf[split_pos:]
                     self.state = "INIT"
                 else:
@@ -1027,12 +1031,7 @@ class ThinkBlockFilter:
                         self.buf = self.buf[-_TAG_HOLDBACK:]
                         clean_chunk = chunk.replace("</think>", "").replace("<think>", "")
                         if clean_chunk:
-                            self.text_buf += clean_chunk
-                            out.append("event: content_block_delta\ndata: " + json.dumps({
-                                "type": "content_block_delta",
-                                "index": self.next_idx,
-                                "delta": {"type": "text_delta", "text": clean_chunk}
-                            }))
+                            self._emit_text_delta(out, clean_chunk)
                     break
 
         return out
@@ -1060,22 +1059,8 @@ class ThinkBlockFilter:
             self.tool_buf += self.buf
             for parsed in parse_tool_calls(self.tool_buf.strip(), self.schemas):
                 self._emit_tool_call(out, parsed)
-        elif self.state == "TEXT":
-            if self.buf:
-                clean = self.buf.replace("</think>", "").replace("<think>", "")
-                if clean:
-                    self.text_buf += clean
-                    out.append("event: content_block_delta\ndata: " + json.dumps({
-                        "type": "content_block_delta",
-                        "index": self.next_idx,
-                        "delta": {"type": "text_delta", "text": clean}
-                    }))
-            out.append("event: content_block_stop\ndata: " + json.dumps({
-                "type": "content_block_stop",
-                "index": self.next_idx
-            }))
-            self.next_idx += 1
-            self.native_text_open = False
+        elif self.state in ("TEXT", "INIT"):
+            self._flush_open_text(out)
 
         self.buf = ""
         self.tool_buf = ""
