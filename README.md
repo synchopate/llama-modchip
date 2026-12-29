@@ -6,14 +6,9 @@
   </picture>
 </p>
 
-<h2 align="center">Frontier models. Normal CPUs. Zero GPU.</h2>
+## Frontier models. Normal CPUs. Zero GPU.
 
-<p align="center">
-  Run frontier-size open models on a normal CPU, in RAM you already own.
-  <b>llama-modchip</b> (<code>v4.2.0</code>, Apache 2.0) layers a bounded CPU-RAM MoE cache, donor-free <code>MaxQ</code> quantization,
-  <code>RouteCrack 2.0</code> speculation, and multi-node RAM pooling onto <code>llama.cpp</code> (<code>b13449</code>) behind one CLI —
-  with SHA-256 binaries and raw JSON proof logs.
-</p>
+Run frontier-size open models on a normal CPU, in RAM you already own. **llama-modchip** (`v4.2.0`, Apache 2.0) layers a bounded CPU-RAM MoE cache, donor-free `MaxQ` quantization, `RouteCrack 2.0` speculation, and multi-node RAM pooling onto `llama.cpp` (`b13449`) behind one CLI — with SHA-256 binaries and raw JSON proof logs.
 
 <p align="center">
   <a href="https://github.com/synchopate/llama-modchip/releases/tag/v4.2.0"><img src="https://img.shields.io/badge/Download-v4.2.0_Binaries-e85d22?style=for-the-badge" height="38" alt="Download v4.2.0 Binaries"></a>
@@ -34,11 +29,9 @@
   <a href="FAQ.md">FAQ</a>
 </p>
 
-<p align="center">
-  <b>5.87–6.44 tok/s</b> (DeepSeek-V4.1 763B in &lt;64 GiB, 0 GPU) ·
-  <b>28.2–44.0 tok/s</b> (30B–35B MoE on 16–24 GB CPU) ·
-  <b>16.4–38.5 ms</b> (HARP prompt state restore)
-</p>
+- **5.87–6.44 tok/s** — DeepSeek-V4.1 763B in `< 64 GiB` RAM, 0 GPU
+- **28.2–44.0 tok/s** — 30B–35B MoE on standard 16–24 GB CPUs
+- **16.4–38.5 ms** — HARP prompt state restore
 
 ---
 
