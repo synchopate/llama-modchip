@@ -1,8 +1,37 @@
-# Empirical Signal Fidelity & End-to-End Benchmarks (`v4.2.0`)
+# Empirical Signal Fidelity, Full Leaderboard & End-to-End Benchmarks (`v4.2.0`)
 
 > **Back to:** [Main Overview (`README.md`)](../README.md) · [Benchmark Methodology (`docs/BENCHMARK_METHODOLOGY.md`)](BENCHMARK_METHODOLOGY.md) · [Quality Gate (`benchmarks/QUALITY_GATE_VQ3_64.md`)](../benchmarks/QUALITY_GATE_VQ3_64.md) · [Models & Tiers (`docs/MODELS_AND_TIERS.md`)](MODELS_AND_TIERS.md)
 
 Pure-CPU reference runs execute on a single 16-core AMD Ryzen 9 9955HX with `64 MiB` L3 and `0 GPU`. Every headline number links directly to raw JSON proof logs in [`benchmarks/results/`](../benchmarks/results/).
+
+---
+
+## Community CPU and Hybrid Leaderboard
+
+All 20 verified community and reference runs. Run **`./modchip bench`** (or **`windows\BENCHMARK_PC.bat`**) and **[Submit Your Scorecard](https://github.com/synchopate/llama-modchip/issues/new?template=cpu_benchmark_submission.yml)**:
+
+| Hardware Platform (`CPU / SoC / Hybrid`) | Cores / Cache | Memory | Prefill (`tok/s`) | Decode Base | Decode Speculative | Contributor |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`DeepSeek-V4.1-Flash-1214` (`763.2B`, `v4.2.0`)** | `16C` (`AVX-512`) | `59.08` to `61.57 GiB` (`0 B` swap, NVMe `O_DIRECT`) | **`10.00 to 10.18`** (`653p`) | **`5.60 tok/s`** (`N=1`) | **`5.87 RC2 / 6.44 DSpark`** (`8.16` peak) | `@synchopate` |
+| **Threadripper PRO 5955WX (`Qwen3.8 176.5B`)** | `16C/32T` (`AVX2`) | `126 GB` 8-Ch DDR4 (`0 GPU`) | **`67.64`** (`-t 15`) | **`21.88 tok/s`** | **`24.33 tok/s`** (`82.2%` `RC2`) | `@jbeckman1974` ([#75](https://github.com/synchopate/llama-modchip/issues/75)) |
+| **Ryzen 9 5900X (`Qwen3.8-MaxQ-32GB`, `v4.2.0`)** | `12C/24T` (`AVX2`, `-t 11`) | `31 GB` DDR4 (`26.66 GiB` RSS, `0 GPU`) | **`59.23`** (`-t 11`) | **`13.80 tok/s`** (`1508 ms`) | **`17.77 tok/s`** (`90.2%` `RC2`) | `@708-145` ([#88](https://github.com/synchopate/llama-modchip/issues/88)) |
+| **Dual Xeon E5-2690 v4 (`Qwen3.8 176.5B`)** | `28C/56T` (`AVX2`, `-t 27`) | `126 GB` DDR4 (`46.66 GiB` RSS) | **`43.68`** (`-t 27`) | **`9.57 tok/s`** (`2432 ms`) | **`11.16 tok/s`** (`79.7%` `RC2`) | `@clarkshaeffer` ([#74](https://github.com/synchopate/llama-modchip/issues/74)) |
+| **`Qwen3.8-MaxQ-64GB` on Zen 5 (`v3.1.1`)** | `16C` (`AVX-512`) | `60 GiB` cold cg (`48.35 GiB`, `pgsteal=0`) | **`72.0 to 100.1`** | **`8.78 ± 0.02 tok/s`** (`N=1`) | **`15.64 ± 0.05 agg / 22.00 W1`** (`15.34 / 21.38` uncapped) | `@synchopate` |
+| **`Qwen3.8-MaxQ-32GB` on Zen 5 (`v3.1.1`)** | `16C` (`AVX-512`) | `28.5 GiB` cold cg (`28.26 GiB`, `pgsteal=0`) | **`101.3 to 112.9`** | **`10.00 ± 0.01 tok/s`** (`N=1`) | **`14.58 ± 0.32 agg / 15.31 W1`** | `@synchopate` |
+| **`Inkling-2-Mini Monza-RS v3` (Zen 5)** | `16C` (`AVX-512`) | `14.34 GiB` GGUF (`0 GPU`) | **`227.43`** (`pp512`) | **`13.29 tok/s`** (`-t 16`) | **`13.87 tok/s`** (`-t 8` pinned) | `@synchopate` |
+| **Apple M4 Max (`64 GB` Metal · `Nemotron Q4_0`)** | `16C + 40C Metal` | `64 GB` Unified | `23 ms TTFT` (~`451 pp`) | **`249.76 tok/s`** (`Stage 1`) | **`236.30 tok/s`** (`RC2`, `90.3%` acc) | `@jbeckman1974` ([#8](https://github.com/synchopate/llama-modchip/issues/8)) |
+| **Threadripper PRO 7985WX (`Zen 4`)** | `64C/128T` (`8 CCDs`) | `256 GB` 8-Ch DDR5 (`0 GPU`) | **`386.00`** (`-t 32`) | **`73.84 to 80.14 tok/s`** | **`111.62 tok/s`** warm | `@aifartist` ([#1](https://github.com/synchopate/llama-modchip/issues/1#issuecomment-6595559921)) |
+| **Threadripper 9960X (`Zen 5`, `VQ3-64`)** | `24C/48T` (`4 CCDs`) | `128 GB` 4-Ch DDR5 (`0 GPU`) | **`450.36`** (`-t 24`) | **`49.25 tok/s`** | **`54.43 tok/s`** | `@pedrosousabarreto` ([#40](https://github.com/synchopate/llama-modchip/issues/40#issuecomment-6916491282)) |
+| **Ryzen 9 7945HX3D + RX 9070 XT (`Hybrid`)** | `16C` + `16 GB` Vulkan | `94 GB` DDR5 + `16 GB` VRAM | **`563.00`** (`256K`) | **`75.10 tok/s`** (`MXFP4`) | **`80.80 tok/s`** (`256K`) | Community ([`FAQ.md`](../FAQ.md)) |
+| **Ryzen 9 9955HX (`Zen 5` · `Nemotron 30B`)** | `16C/32T` (`64 MB` L3) | `74 GiB` (`0 GPU`) | **`241.0`** (`306.8` peak) | **`24.18 to 26.08 tok/s`** | **`28.20 agg / 42.18 W1`** / **`48.39 to 60.40`** (`M=7`) | `@synchopate` |
+| **Apple M3 / M4 / M1 Max (`Metal`)** | `NEON + Metal` | `Unified` | **`860.13`** (`M4 Max`) | **`57.65 to 78.60 tok/s`** | **`71.31 to 78.60+ tok/s`** | `@austindixson` ([#24](https://github.com/synchopate/llama-modchip/pull/24)), `@khairullinr` ([#16](https://github.com/synchopate/llama-modchip/issues/16)) |
+| **Apple M5 Max (`DSV4` legacy `Fractal`)** | `18C + 40C Metal` | `64 GB` LPDDR5X | **`169.40`** | **`27.00 tok/s`** (`tg128`) | **`20.70 to 23.60 tok/s`** | `@notactuallytreyanastasio` ([`dsv4-m5max.md`](../apple-silicon/results/dsv4-m5max.md)) |
+| **Apple M4 Pro (`14C+20C`)** | `24 GB` Unified | `0 Swap` (`128K`) | **`256.0 to 549.0`** | **`47.0 to 48.0 tok/s`** | **`49.0+ tok/s`** | `@jarorosFork` ([`apple-silicon/`](../apple-silicon/README.md)) |
+| **AWS Graviton3 `m7g.2xlarge`** | `8 vCPU` (`SVE-256`) | `31 GB` DDR5 (`0 GPU`) | **`101.67`** (`-t 8`) | **`41.05 tok/s`** | **`44.97 tok/s`** | `@gerchik` ([#2](https://github.com/synchopate/llama-modchip/issues/2)) |
+| **EPYC 7402P / Ryzen 9950X3D / 9950X / 7950X** | `16–24C` (`AVX2/AVX-512`) | `62–128 GB` RAM (`0 GPU`) | **`58.4 to 158.73`** | **`7.93 to 27.29 tok/s`** | **`10.12 to 31.22 tok/s`** | `#6`, `#33`, `#5`, `#44/#45` |
+| **Dual Xeon E5-2690 v4 / 5600X / 5700X / 125H / 5700U** | `6–28C` | `15–128 GB` RAM (`0 GPU`) | **`21.1 to 101.93`** | **`7.6 to 19.85 tok/s`** | **`10.4 to 21.58 tok/s`** | `#37`, `#17`, `#23`, `#18`, `#50` |
+| **`DSV4-Flash 284B` (`9955HX` / `9800X3D` `1M`)** | `8–16C` (`Zen 5`) | `74 GiB` / `64 GB` DDR5 | **`21.3 to 44.36`** | **`6.80 tok/s`** (`N=1`) | **`7.79 agg / 12.31 W1`** | `@synchopate`, `@MR1KRAKEN` ([PR #27](https://github.com/synchopate/llama-modchip/pull/27)) |
+| **`[Open]` Turin / Granite Rapids / Graviton4** | `16–192C` | `8–12 Ch` | Open Slot | `Qwen3.8` / `DS-V4 284B` | `RouteCrack 2.0` | **[Submit Run](https://github.com/synchopate/llama-modchip/issues/new?template=cpu_benchmark_submission.yml)** |
 
 ---
 

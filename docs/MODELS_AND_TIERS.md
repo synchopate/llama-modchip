@@ -1,6 +1,6 @@
 # Supported Models, RAM Tiers & Direct Binary Launch (`v4.2.0`)
 
-> **Back to:** [Main Overview (`README.md`)](../README.md) · [Benchmarks (`docs/BENCHMARKS.md`)](BENCHMARKS.md) · [What Is New (`docs/WHATS_NEW.md`)](WHATS_NEW.md) · [Hardware Matrix (`docs/HARDWARE_OPTIMIZATIONS.md`)](HARDWARE_OPTIMIZATIONS.md) · [Benchmark Methodology (`docs/BENCHMARK_METHODOLOGY.md`)](BENCHMARK_METHODOLOGY.md)
+> **Back to:** [Main Overview (`README.md`)](../README.md) · [Benchmarks & Full Leaderboard (`docs/BENCHMARKS.md`)](BENCHMARKS.md) · [What Is New (`docs/WHATS_NEW.md`)](WHATS_NEW.md) · [Hardware Matrix (`docs/HARDWARE_OPTIMIZATIONS.md`)](HARDWARE_OPTIMIZATIONS.md) · [Benchmark Methodology (`docs/BENCHMARK_METHODOLOGY.md`)](BENCHMARK_METHODOLOGY.md)
 
 ---
 
@@ -22,7 +22,23 @@ Each row targets a specific host memory tier at `32K` context with `0 B` swap on
 
 ---
 
-## 2. Direct Portable Binary Launch (`v4.2.0` Linux `x86_64`)
+## 2. Alternative Install (Commit-Pinned Script)
+
+On a clean Linux machine without cloning manually, run the commit-pinned bootstrap below (or set `MODCHIP_BOOTSTRAP_COMMIT=<40-hex>` to pin an exact commit). It requires `git` by default unless `MODCHIP_ALLOW_UNVERIFIED_TAR=1` is exported:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/synchopate/llama-modchip/a27c5638afa6c51eb00df795d71406c7fca702ca/install.sh | MODCHIP_BOOTSTRAP_COMMIT=a27c5638afa6c51eb00df795d71406c7fca702ca bash
+```
+
+2-second hardware readiness check (zero model download):
+
+```bash
+curl -sL https://raw.githubusercontent.com/synchopate/llama-modchip/v4.2.0/scripts/check_cpu_readiness.py | python3
+```
+
+---
+
+## 3. Direct Portable Binary Launch (`v4.2.0` Linux `x86_64`)
 
 ```bash
 BIN_ISA=$(grep -q "avx512f" /proc/cpuinfo && grep -Eq "avx512_?vbmi" /proc/cpuinfo && grep -Eq "avx512_?vnni" /proc/cpuinfo && echo "avx512" || echo "avx2")
@@ -70,7 +86,7 @@ env RC_TABLES_DIR=/nonexistent "./llama-server-modchip-linux-x86_64-${BIN_ISA}" 
 
 ---
 
-## 3. Pinned Fleet GGUF, Binary & Patch `SHA-256` Checksums (`./modchip checksums`)
+## 4. Pinned Fleet GGUF, Binary & Patch `SHA-256` Checksums (`./modchip checksums`)
 
 ```text
 # 32 GB & 64 GB Tiers: Qwen3.8-Flash-Next-MaxQ
