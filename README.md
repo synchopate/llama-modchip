@@ -101,7 +101,7 @@ Top 5 cross-platform highlights below. Run **`./modchip bench`** (or **`windows\
 | **Threadripper PRO 7985WX (`Zen 4`)** | `64C/128T` (`8 CCDs`) | `256 GB` 8-Ch DDR5 (`0 GPU`) | **`386.00`** | **`73.84–80.14 tok/s`** | **`111.62 tok/s`** warm | `@aifartist` ([#1](https://github.com/synchopate/llama-modchip/issues/1#issuecomment-6595559921)) |
 | **Apple M4 Max (`64 GB` Metal · `Nemotron Q4_0`)** | `16C + 40C Metal` | `64 GB` Unified | `~451` (`23 ms` TTFT) | **`249.76 tok/s`** | **`236.30 tok/s`** (`90.3%` `RC2`) | `@jbeckman1974` ([#8](https://github.com/synchopate/llama-modchip/issues/8)) |
 
-👉 **[Full leaderboard (all 20 verified community & reference runs)](docs/BENCHMARKS.md#community-cpu-and-hybrid-leaderboard)** · 2-second CPU readiness check in [`docs/HARDWARE_OPTIMIZATIONS.md`](docs/HARDWARE_OPTIMIZATIONS.md).
+👉 **[Full leaderboard (all 21 verified community & reference runs)](docs/BENCHMARKS.md#community-cpu-and-hybrid-leaderboard)** · 2-second CPU readiness check in [`docs/HARDWARE_OPTIMIZATIONS.md`](docs/HARDWARE_OPTIMIZATIONS.md).
 
 ---
 
@@ -116,7 +116,7 @@ Top 5 cross-platform highlights below. Run **`./modchip bench`** (or **`windows\
 ## Documentation & deep dives
 
 - **[Models, RAM Tiers & Alternative Install](docs/MODELS_AND_TIERS.md)** — all 9 model families, commit-pinned script, direct binary flags, and `SHA-256` checksums
-- **[Empirical Signal Fidelity & Full Leaderboard](docs/BENCHMARKS.md)** — all 20 community runs, reconciled speed, PPL/KLD, cold-cache cgroup v2, and raw JSON proof logs
+- **[Empirical Signal Fidelity & Full Leaderboard](docs/BENCHMARKS.md)** — all 21 community runs, reconciled speed, PPL/KLD, cold-cache cgroup v2, and raw JSON proof logs
 - **[What Is New (`v4.2.0`) & Source Build](docs/WHATS_NEW.md)** — `v4.2.0` 763B MoE cache, `v4.1.1` security hardening, `v3.0–v4.1.0` stack, repo tree & compilation
 - **[Hardware & Processor Optimizations](docs/HARDWARE_OPTIMIZATIONS.md)** — Zen 5, Threadripper, Vulkan, Windows CUDA, Apple Silicon Metal, ARM64
 - **[Multi-Node LAN Cluster](docs/MULTI_NODE_CLUSTER.md)** — pool system RAM across everyday Linux/Mac machines over Ethernet
