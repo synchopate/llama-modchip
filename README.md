@@ -105,6 +105,23 @@ Top 5 cross-platform highlights below. Run **`./modchip bench`** (or **`windows\
 
 ---
 
+## Community Contributors & Merged PRs
+
+`llama-modchip` is strengthened by **26 merged external pull requests** across CPU/SIMD kernels, Apple Metal, Windows, Nix, and gateway reliability:
+
+| Contributor | Merged PRs | Key Engineering Contributions |
+| :--- | :---: | :--- |
+| **[`@PStarH`](https://github.com/PStarH)** | `15` | `11.3x` `HARP-Cache` FNV-1a & O(1) radix/LRU ([`#61`](https://github.com/synchopate/llama-modchip/pull/61), [`#56`](https://github.com/synchopate/llama-modchip/pull/56)), vectorized RoPE & EAKV Q4_0 ([`#55`](https://github.com/synchopate/llama-modchip/pull/55)), macOS `vm_stat` readiness ([`#54`](https://github.com/synchopate/llama-modchip/pull/54)), `trunk-q4`/`q5` quant profiles ([`#49`](https://github.com/synchopate/llama-modchip/pull/49)), gateway & RouteCrack C++17 fixes ([`#41`](https://github.com/synchopate/llama-modchip/pull/41)–[`#85`](https://github.com/synchopate/llama-modchip/pull/85)) |
+| **[`@aldonation-gif`](https://github.com/aldonation-gif)** | `7` | AVX2+VNNI 8x4 panel GEMM & UB fixes ([`#66`](https://github.com/synchopate/llama-modchip/pull/66), [`#69`](https://github.com/synchopate/llama-modchip/pull/69)), AVX2/FMA/F16C quantized & GQA-batched FlashAttention ([`#65`](https://github.com/synchopate/llama-modchip/pull/65), [`#71`](https://github.com/synchopate/llama-modchip/pull/71)), 4-row batched MoE repacked GEMM ([`#70`](https://github.com/synchopate/llama-modchip/pull/70)), Inkling-2 AVX2/VNNI fallbacks & SIMD `rms_norm` ([`#68`](https://github.com/synchopate/llama-modchip/pull/68), [`#67`](https://github.com/synchopate/llama-modchip/pull/67)) |
+| **[`@austindixson`](https://github.com/austindixson)** | `1` | Apple Silicon `Q2_0` **2x faster Metal decode kernel**, stronger tests, `gguf-py` block size & macOS script wiring ([`#24`](https://github.com/synchopate/llama-modchip/pull/24)) |
+| **[`@MR1KRAKEN`](https://github.com/MR1KRAKEN)** | `1` | Windows patched-engine build and launcher for Fractal `Q2_0` GGUFs ([`#27`](https://github.com/synchopate/llama-modchip/pull/27)) |
+| **[`@gmodena`](https://github.com/gmodena)** | `1` | Minimal `flake.nix` reproducible Nix build for `x86_64` and `aarch64` Linux ([`#52`](https://github.com/synchopate/llama-modchip/pull/52)) |
+| **[`@eatingDream`](https://github.com/eatingDream)** | `1` | Gateway `ThinkBlockFilter` partial opening-tag buffering & lazy text-block emission ([`#87`](https://github.com/synchopate/llama-modchip/pull/87)) |
+
+Want to contribute a kernel optimization, platform fix, or benchmark? See **[`CONTRIBUTING.md`](CONTRIBUTING.md)** and **[full ecosystem & benchmark acknowledgments](docs/CLUSTER_AND_ECOSYSTEM.md)**.
+
+---
+
 ## Honest scope & trade-offs
 
 - **Built for:** Engineers, researchers, and local-AI users running 16 to 64 GB laptops, desktops, Mac Studios, or small LAN clusters who want single-user (`-np 1`) interactive speeds on 30B to 763B open-weight MoE models with zero GPU or modest VRAM.
